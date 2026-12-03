@@ -1,9 +1,26 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Release signing (see android/RELEASE_SIGNING.md). android/key.properties and
+// the keystore it points at stay on the build machine — both are git-ignored
+// (android/.gitignore). Without them the release build falls back to the debug
+// key, as before, so a fresh checkout still builds.
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) load(FileInputStream(keystorePropertiesFile))
+}
+val hasReleaseKey = keystorePropertiesFile.exists()
+logger.lifecycle(
+    if (hasReleaseKey) ">> Release build signed with the release key (android/key.properties)"
+    else ">> No android/key.properties: release build signed with the DEBUG key (test builds only)"
+)
 
 android {
     namespace = "com.example.productivity_tracker"
@@ -20,21 +37,42 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.productivity_tracker"
+        // Permanent Play Store id (Play rejects com.example.*). NEVER change it
+        // again: Android and Play treat a new id as a different app. Phones with
+        // an old com.example.productivity_tracker APK get this as a second app and should
+        // uninstall the old one. `namespace` above is only the Kotlin package of
+        // MainActivity and can stay as it is.
+        applicationId = "com.vistarlogitek.productivity"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
+        // From pubspec.yaml `version: <name>+<code>`. The code MUST go up for
+        // every build handed out or uploaded to Play.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKey) {
+                signingConfigs.getByName("release")
+            } else {
+                // No key on this machine: debug-signed, as before. Fine for a
+                // test build; Play rejects a debug-signed bundle.
+                signingConfigs.getByName("debug")
+            }
             // NOTE: no `ndk.abiFilters` here on purpose — it conflicts with
             // `flutter build apk --split-per-abi` (AGP forbids abiFilters +
             // abi splits together). Use `--split-per-abi` (per-ABI APKs) or
