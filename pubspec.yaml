@@ -152,9 +152,12 @@ flutter:
     # Vistar brand assets — drop 1x / 2x / 3x PNGs at these paths.
     # The VistarLogo widget falls back to a text placeholder if any
     # variant is missing so screens never crash before the files land.
-    - assets/images/
-    - assets/images/2.0x/
-    - assets/images/3.0x/
+    # By name: the folder also holds the master logos the launcher icons are
+    # made from (2.5 MB), which no screen shows. 2.0x copies come along.
+    - assets/images/vistar_grain.png
+    - assets/images/vistar_mark.png
+    - assets/images/vistar_mark_sm.png
+    - assets/images/vistar_wordmark.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:
