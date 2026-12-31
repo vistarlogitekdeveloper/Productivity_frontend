@@ -27,11 +27,22 @@ import 'widgets/manager_downtime_banner.dart';
 /// DPL Customer (read-only viewer) sees only Dashboard + Plans — the
 /// Reports and Settings tabs are stripped so they can't reach anything
 /// outside the scope the user signed off on for that role.
-class DplManagerShell extends ConsumerWidget {
+///
+/// A tab is built when it is first opened and stays alive after that. Each
+/// one loads its data as soon as it is built, so building them all at the
+/// start loaded Plans and Reports on every opening of the app.
+class DplManagerShell extends ConsumerStatefulWidget {
   const DplManagerShell({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DplManagerShell> createState() => _DplManagerShellState();
+}
+
+class _DplManagerShellState extends ConsumerState<DplManagerShell> {
+  final Set<int> _opened = <int>{};
+
+  @override
+  Widget build(BuildContext context) {
     final viewerOnly = ref.watch(dplViewerOnlyProvider);
     final rawIndex = ref.watch(dplManagerTabProvider);
 
@@ -70,6 +81,7 @@ class DplManagerShell extends ConsumerWidget {
     // Clamp the selected tab so an old index from a previous role/session
     // can never overflow the (possibly shorter) viewer-only nav.
     final index = rawIndex.clamp(0, pages.length - 1);
+    _opened.add(index);
 
     return Scaffold(
       body: Column(
@@ -78,7 +90,15 @@ class DplManagerShell extends ConsumerWidget {
           // the read-only "DPL Customer" viewer on every tab, mirroring
           // the supervisor shell. Hidden when no downtime is active.
           const ManagerDowntimeBanner(),
-          Expanded(child: IndexedStack(index: index, children: pages)),
+          Expanded(
+            child: IndexedStack(
+              index: index,
+              children: [
+                for (var i = 0; i < pages.length; i++)
+                  _opened.contains(i) ? pages[i] : const SizedBox.shrink(),
+              ],
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: DplBottomNav(
@@ -99,6 +119,7 @@ class DplManagerShell extends ConsumerWidget {
               break;
             case 2:
               if (!viewerOnly) {
+                ref.read(dplReportRangeProvider.notifier).moveToToday();
                 ref.invalidate(dplPlanVsActualReportProvider);
                 ref.invalidate(dplDowntimeReportProvider);
               }
@@ -121,8 +142,14 @@ class _EmbeddedPlanList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: DplAppBar(
-        title: 'Production Plans',
+        // Two buttons leave a phone no room for the long name.
+        title: MediaQuery.sizeOf(context).width < 480 ? 'Plans' : 'Production Plans',
         actions: [
+          IconButton(
+            tooltip: 'Filter',
+            icon: const Icon(Icons.filter_alt_outlined),
+            onPressed: () => showDplPlanFilterSheet(context, ref),
+          ),
           DplRefreshIconButton(
             onRefresh: () async {
               ref.invalidate(dplPlanListProvider);
