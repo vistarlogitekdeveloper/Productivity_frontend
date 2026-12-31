@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/dpl_api_response.dart';
 import '../../core/dpl_api_service.dart';
@@ -118,8 +119,12 @@ class DplDailyLogRow {
 
   /// Synthetic row used when a plan has no items at all (e.g. header
   /// freshly created with no item rows yet). Lets the date appear in
-  /// the report instead of being silently dropped.
-  static DplDailyLogRow fromPlanWithoutItems(DplProductionPlan plan) {
+  /// the report instead of being silently dropped. With [partsLoaded] false
+  /// the plan may well have parts, and the row says that they are not here.
+  static DplDailyLogRow fromPlanWithoutItems(
+    DplProductionPlan plan, {
+    bool partsLoaded = true,
+  }) {
     return DplDailyLogRow(
       planDate: plan.planDate,
       planId: plan.id,
@@ -128,7 +133,7 @@ class DplDailyLogRow {
           ? 'Machine #${plan.machineId}'
           : plan.machineName,
       supervisorName: plan.supervisorName,
-      partLabel: '-',
+      partLabel: partsLoaded ? '-' : 'Parts not loaded',
       shiftLabel: plan.shiftLabel.isEmpty ? '-' : plan.shiftLabel,
       status: plan.status,
       planQty: plan.totalPlanQty,
@@ -145,15 +150,57 @@ class DplDailyLogRow {
 
 class DplDailyLogReport {
   final List<DplDailyLogRow> rows;
-  const DplDailyLogReport({required this.rows});
+
+  /// The plans that are here without their parts; null when all is there.
+  final DplDailyLogMissing? missing;
+
+  const DplDailyLogReport({required this.rows, this.missing});
   factory DplDailyLogReport.empty() => const DplDailyLogReport(rows: []);
 
   bool get isEmpty => rows.isEmpty;
 }
 
-/// Daily Log report — fetches plans in the active report range and
-/// flattens (plan × item) into one row per item. Falls back to a
-/// per-plan `getPlan(id)` call whenever the list response omits items.
+/// Plans whose parts could not be loaded. The screen, the Excel and the PDF
+/// all say so with the same words, so that none of them looks complete.
+class DplDailyLogMissing {
+  /// So many plans have no parts here, of [ofPlans] in the range.
+  final int plans;
+  final int ofPlans;
+
+  /// The first and the last day such a plan is on.
+  final DateTime from;
+  final DateTime to;
+
+  /// The server gives parts for only so many plans at a time, so a shorter
+  /// period helps. Otherwise something failed on the way.
+  final bool tooMany;
+
+  const DplDailyLogMissing({
+    required this.plans,
+    required this.ofPlans,
+    required this.from,
+    required this.to,
+    required this.tooMany,
+  });
+
+  String get note {
+    final day = DateFormat('d MMM yyyy');
+    final days = from == to ? day.format(from) : '${day.format(from)} to ${day.format(to)}';
+    return 'Not complete: the parts of $plans of $ofPlans plans are missing ($days). '
+        'Their quantities are in the totals, their run time and downtime are not.';
+  }
+
+  String get advice => tooMany
+      ? 'Choose a shorter period to see them.'
+      : 'Pull down to try again.';
+}
+
+/// Daily Log report — the plans of the active report range, flattened
+/// (plan × item) into one row per item.
+///
+/// The plan list says which plans there are, with their quantities; it has no
+/// parts. Those come from [_loadParts]. A plan whose parts did not come keeps
+/// its row, and [DplDailyLogReport.missing] says so.
 final dplDailyLogReportProvider =
     FutureProvider.autoDispose<DplApiResponse<DplDailyLogReport>>((ref) async {
   final range = ref.watch(dplReportRangeProvider);
@@ -173,37 +220,32 @@ final dplDailyLogReportProvider =
   }
 
   final plans = listRes.data ?? const <DplProductionPlan>[];
-
-  // Hydrate plans that came back without their items (the list
-  // endpoint is allowed to omit them). We cap the number of detail
-  // fetches so a huge date range doesn't melt the network — the
-  // report is meant for shift/week reviews, not month-long pulls.
-  const detailFetchCap = 60;
-  final hydrated = <DplProductionPlan>[];
-  var detailFetchCount = 0;
-  for (final plan in plans) {
-    if (plan.items.isNotEmpty || detailFetchCount >= detailFetchCap) {
-      hydrated.add(plan);
-      continue;
-    }
-    final detail = await api.getPlan(plan.id);
-    detailFetchCount += 1;
-    if (detail.isError || detail.data == null) {
-      hydrated.add(plan);
-      continue;
-    }
-    hydrated.add(detail.data!);
-  }
+  final (:withParts, :tooMany) = plans.isEmpty
+      ? (withParts: const <int, DplProductionPlan>{}, tooMany: false)
+      : await _loadParts(api, range, plans);
 
   final rows = <DplDailyLogRow>[];
-  for (final plan in hydrated) {
+  void add(DplProductionPlan plan, {required bool partsLoaded}) {
     if (plan.items.isEmpty) {
-      rows.add(DplDailyLogRow.fromPlanWithoutItems(plan));
-      continue;
+      rows.add(DplDailyLogRow.fromPlanWithoutItems(plan, partsLoaded: partsLoaded));
+      return;
     }
     for (final item in plan.items) {
       rows.add(DplDailyLogRow.fromPlanItem(plan: plan, item: item));
     }
+  }
+
+  final listed = <int>{};
+  final without = <DplProductionPlan>[];
+  for (final plan in plans) {
+    listed.add(plan.id);
+    final full = withParts[plan.id];
+    if (full == null) without.add(plan);
+    add(full ?? plan, partsLoaded: full != null);
+  }
+  // Entered between the list and its parts.
+  for (final plan in withParts.values) {
+    if (!listed.contains(plan.id)) add(plan, partsLoaded: true);
   }
 
   rows.sort((a, b) {
@@ -211,10 +253,74 @@ final dplDailyLogReportProvider =
     if (byDate != 0) return byDate;
     final byMachine = a.machineName.compareTo(b.machineName);
     if (byMachine != 0) return byMachine;
-    return (a.planNo ?? 0).compareTo(b.planNo ?? 0);
+    final byPlanNo = (a.planNo ?? 0).compareTo(b.planNo ?? 0);
+    if (byPlanNo != 0) return byPlanNo;
+    // Two shifts of one machine on one day: always in the same order.
+    final byPlan = a.planId.compareTo(b.planId);
+    if (byPlan != 0) return byPlan;
+    return (a.itemId ?? 0).compareTo(b.itemId ?? 0);
   });
 
+  without.sort((a, b) => a.planDate.compareTo(b.planDate));
   return DplApiResponse<DplDailyLogReport>.ok(
-    DplDailyLogReport(rows: rows),
+    DplDailyLogReport(
+      rows: rows,
+      missing: without.isEmpty
+          ? null
+          : DplDailyLogMissing(
+              plans: without.length,
+              ofPlans: plans.length,
+              from: without.first.planDate,
+              to: without.last.planDate,
+              tooMany: tooMany,
+            ),
+    ),
   );
 });
+
+typedef _Parts = ({Map<int, DplProductionPlan> withParts, bool tooMany});
+
+/// The plans of the range with their parts, by plan id. Stops at the first
+/// portion that fails; what is not in the answer is missing.
+Future<_Parts> _loadParts(
+  DplApiService api,
+  DplReportRange range,
+  List<DplProductionPlan> plans,
+) async {
+  final withParts = <int, DplProductionPlan>{};
+  int? after = 0;
+  while (after != null) {
+    final res = await api.listPlansWithItems(
+      from: range.from,
+      to: range.to,
+      machineId: range.machineId,
+      afterId: after,
+    );
+    if (res.isError && res.statusCode == 404 && after == 0) {
+      return _loadPartsOneByOne(api, plans);
+    }
+    final portion = res.data;
+    if (res.isError || portion == null) break;
+    for (final plan in portion.plans) {
+      withParts[plan.id] = plan;
+    }
+    final next = portion.nextAfterId;
+    after = next != null && next > after ? next : null;
+  }
+  return (withParts: withParts, tooMany: false);
+}
+
+/// For a server without [DplApiService.listPlansWithItems]: one question per
+/// plan, and only so many of them.
+Future<_Parts> _loadPartsOneByOne(
+  DplApiService api,
+  List<DplProductionPlan> plans,
+) async {
+  const detailFetchCap = 60;
+  final withParts = <int, DplProductionPlan>{};
+  for (final plan in plans.take(detailFetchCap)) {
+    final detail = await api.getPlan(plan.id);
+    if (detail.isOk && detail.data != null) withParts[plan.id] = detail.data!;
+  }
+  return (withParts: withParts, tooMany: plans.length > detailFetchCap);
+}

@@ -247,6 +247,29 @@ class DplProductionPlan {
   }
 }
 
+/// One portion of `GET /manager/plans-with-items`.
+class DplPlanPortion {
+  /// Each as `GET /manager/plans/:id` gives it, in the order of their ids.
+  final List<DplProductionPlan> plans;
+
+  /// Where the next portion starts; null after the last one.
+  final int? nextAfterId;
+
+  const DplPlanPortion({required this.plans, required this.nextAfterId});
+
+  factory DplPlanPortion.fromJson(Map<String, dynamic> json) {
+    final plans = json['plans'];
+    if (plans is! List) throw const FormatException('Expected a list of plans.');
+    return DplPlanPortion(
+      plans: [
+        for (final p in plans.whereType<Map>())
+          DplProductionPlan.fromJson(Map<String, dynamic>.from(p)),
+      ],
+      nextAfterId: parseIntOrNull(json['next_after_id']),
+    );
+  }
+}
+
 /// Wrapper for a `POST /plans` payload covering 1..N machines for a single
 /// date. The Upload Plan screen builds this from either the Excel preview
 /// or the manual-entry form.

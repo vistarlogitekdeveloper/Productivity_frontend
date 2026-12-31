@@ -13,6 +13,7 @@ import '../../../reports/report_download_stub.dart'
 import '../../core/design/dpl_theme.dart';
 import '../../core/dpl_api_service.dart';
 import '../../core/dpl_constants.dart';
+import '../../core/widgets/dpl_alert_box.dart';
 import '../../core/widgets/dpl_app_bar.dart';
 import '../../core/widgets/dpl_refresh_icon_button.dart';
 import '../../models/dpl_downtime_event_detail.dart';
@@ -252,13 +253,20 @@ class _DplReportsScreenState extends ConsumerState<DplReportsScreen>
       if (_currentTab == 6) {
         // Daily Log — client-side, walks the in-memory plan/item rows.
         final async = ref.read(dplDailyLogReportProvider);
+        if (async.isLoading) {
+          DplSnack.error(
+            context,
+            'The daily log is still loading. Try again in a moment.',
+          );
+          return;
+        }
         final res = async.asData?.value;
         final report = res?.data;
         if (report == null || report.isEmpty) {
           if (!mounted) return;
           DplSnack.error(
             context,
-            'No daily log data to export for this range.',
+            res?.error ?? 'No daily log data to export for this range.',
           );
           return;
         }
@@ -289,7 +297,10 @@ class _DplReportsScreenState extends ConsumerState<DplReportsScreen>
         if (!mounted) return;
         DplSnack.success(
           context,
-          path == null ? 'Downloaded.' : 'Saved: $path',
+          [
+            path == null ? 'Downloaded.' : 'Saved: $path',
+            if (report.missing != null) 'The file is not complete, see the note at its top.',
+          ].join(' '),
         );
         return;
       }
@@ -3813,6 +3824,13 @@ class _DailyLogTab extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
             children: [
+              if (report.missing case final missing?) ...[
+                DplAlertBox(
+                  variant: DplAlertVariant.warning,
+                  message: '${missing.note} ${missing.advice}',
+                ),
+                const SizedBox(height: 12),
+              ],
               _DailyLogSummaryCard(totals: totals, intFmt: intFmt),
               const SizedBox(height: 14),
               for (final group in groups) ...[

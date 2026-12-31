@@ -587,6 +587,32 @@ class DplApiService {
     );
   }
 
+  /// The plans of a range with their parts, a portion at a time: start with
+  /// [afterId] 0, go on with [DplPlanPortion.nextAfterId]. A server from
+  /// before this address answers 404.
+  Future<DplApiResponse<DplPlanPortion>> listPlansWithItems({
+    DateTime? from,
+    DateTime? to,
+    int? machineId,
+    int afterId = 0,
+  }) {
+    return _send<DplPlanPortion>(
+      () => _dio.get(
+        DplPaths.plansWithItems,
+        queryParameters: _cleanQuery({
+          if (from != null) 'from': _ymd(from),
+          if (to != null) 'to': _ymd(to),
+          'machine_id': ?machineId,
+          'after_id': afterId,
+        }),
+      ),
+      fallback: 'Failed to load plans.',
+      fromJson: (data) => DplPlanPortion.fromJson(
+        data is Map ? Map<String, dynamic>.from(data) : const {},
+      ),
+    );
+  }
+
   Future<DplApiResponse<DplProductionPlan>> getPlan(int id) {
     return _send<DplProductionPlan>(
       () => _dio.get(DplPaths.planById(id)),
