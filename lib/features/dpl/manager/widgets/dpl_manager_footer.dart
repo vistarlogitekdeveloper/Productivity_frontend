@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/dpl_bottom_nav.dart';
 import '../providers/dpl_manager_tab_provider.dart';
+import '../providers/dpl_reports_provider.dart';
 import '../providers/dpl_viewer_only_provider.dart';
 
 /// Bottom nav for every DPL Manager screen.
@@ -59,6 +60,9 @@ class DplManagerFooter extends ConsumerWidget {
       items: items,
       onTap: (i) {
         ref.read(dplManagerTabProvider.notifier).set(i);
+        if (i == 2 && !viewerOnly) {
+          ref.read(dplReportRangeProvider.notifier).moveToToday();
+        }
         if (popToShellOnTap) {
           while (context.canPop()) {
             context.pop();

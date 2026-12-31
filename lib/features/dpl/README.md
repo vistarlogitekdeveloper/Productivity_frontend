@@ -60,12 +60,12 @@ Top-level providers:
 | `dplDashboardDateProvider` | Currently-selected dashboard date |
 | `dplDashboardSummaryProvider` | `GET /manager/dashboard?date=` |
 | `dplAlertsProvider` | `GET /manager/alerts` — polled every 60 s |
-| `dplPlanListFiltersProvider`, `dplPlanListProvider` | `GET /manager/plans` + filter state |
+| `dplPlanListFiltersProvider`, `dplPlanListProvider` | `GET /manager/plans` + filter state. Opens on this month (no end date, so tomorrow's plan shows) |
 | `dplPlanDetailProvider(id)` | `GET /manager/plans/:id` |
 | `dplUploadPlanControllerProvider` | Upload form state (date, supervisor, mode, Excel preview, manual drafts) |
 | `dplMachinesProvider`, `dplSupervisorsProvider`, `dplDowntimeReasonsProvider` | Master lists |
 | `dplPartsControllerProvider`, `dplPartsSearchProvider` | Paginated parts master + autocomplete |
-| `dplReportRangeProvider`, `dplPlanVsActualReportProvider`, `dplDowntimeReportProvider`, `dplSupervisorPerformanceReportProvider`, `dplPartWiseReportProvider` | Reports + shared from/to range |
+| `dplReportRangeProvider`, `dplPlanVsActualReportProvider`, `dplDowntimeReportProvider`, `dplSupervisorPerformanceReportProvider`, `dplPartWiseReportProvider` | Reports + shared from/to range. Opens on this month so far; plan vs actual comes added up per machine |
 
 ## Navigating to DPL flows
 

@@ -4,13 +4,30 @@ import '../../core/dpl_api_response.dart';
 import '../../core/dpl_api_service.dart';
 import '../../models/dpl_downtime_event_detail.dart';
 import '../../models/dpl_reports.dart';
+import 'dpl_period.dart';
 
 class DplReportRange {
   final DateTime? from;
   final DateTime? to;
   final int? machineId;
 
-  const DplReportRange({this.from, this.to, this.machineId});
+  /// "This month so far", as opposed to dates somebody picked. Such a range
+  /// moves on with the day; see [DplReportRangeController.moveToToday].
+  final bool isMonthToDate;
+
+  const DplReportRange({this.from, this.to, this.machineId}) : isMonthToDate = false;
+
+  DplReportRange.monthToDate(DateTime today, {this.machineId})
+      : from = dplMonthStart(today),
+        to = today,
+        isMonthToDate = true;
+
+  const DplReportRange._({
+    required this.from,
+    required this.to,
+    required this.machineId,
+    required this.isMonthToDate,
+  });
 
   static const Object _sentinel = Object();
 
@@ -19,12 +36,16 @@ class DplReportRange {
     Object? to = _sentinel,
     Object? machineId = _sentinel,
   }) {
-    return DplReportRange(
+    return DplReportRange._(
       from: identical(from, _sentinel) ? this.from : from as DateTime?,
       to: identical(to, _sentinel) ? this.to : to as DateTime?,
       machineId: identical(machineId, _sentinel)
           ? this.machineId
           : machineId as int?,
+      // Choosing a date makes it somebody's own range.
+      isMonthToDate: isMonthToDate &&
+          identical(from, _sentinel) &&
+          identical(to, _sentinel),
     );
   }
 }
@@ -37,21 +58,37 @@ final dplReportRangeProvider =
 class DplReportRangeController extends Notifier<DplReportRange> {
   @override
   DplReportRange build() {
-    // Default to "all time → today" so the Downtime + Daily Log tabs
-    // open with the full history visible. The user can still narrow
-    // via the 7D / 30D / MTD chips or the date picker at the top.
-    return const DplReportRange();
+    // This month so far, like the Monthly Chart tab and the MTD chip. It
+    // used to be "all time", which made every opening add up every plan
+    // ever made. All time is still one tap away: "Clear range" at the top.
+    return DplReportRange.monthToDate(ref.read(dplTodayProvider)());
   }
 
   void set(DplReportRange range) => state = range;
+
+  /// Brings "this month so far" up to today. An app that stays open past
+  /// midnight would otherwise leave the new day out of every total. Dates
+  /// that somebody picked stay as they are.
+  void moveToToday() {
+    if (!state.isMonthToDate) return;
+    final today = ref.read(dplTodayProvider)();
+    if (state.to == today) return;
+    state = DplReportRange.monthToDate(today, machineId: state.machineId);
+  }
 }
 
 final dplPlanVsActualReportProvider = FutureProvider.autoDispose<
     DplApiResponse<DplPlanVsActualReport>>((ref) async {
   final r = ref.watch(dplReportRangeProvider);
-  return ref
-      .watch(dplApiServiceProvider)
-      .reportPlanVsActual(from: r.from, to: r.to, machineId: r.machineId);
+  // One row per machine, added up by the database. Without `group_by` the
+  // server sends a row for every plan, and these screens only ever show the
+  // sum per machine.
+  return ref.watch(dplApiServiceProvider).reportPlanVsActual(
+        from: r.from,
+        to: r.to,
+        machineId: r.machineId,
+        groupBy: const ['machine'],
+      );
 });
 
 final dplDowntimeReportProvider = FutureProvider.autoDispose<

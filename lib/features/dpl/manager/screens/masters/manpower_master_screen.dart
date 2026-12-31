@@ -161,8 +161,6 @@ class DplManpowerMasterScreen extends ConsumerWidget {
 
   Future<void> _openFilterSheet(BuildContext context, WidgetRef ref) async {
     final filters = ref.read(dplManpowerFiltersProvider);
-    final shiftsAsync = ref.read(dplShiftsProvider);
-    final machinesAsync = ref.read(dplMachinesProvider);
 
     DateTime? from = filters.from;
     DateTime? to = filters.to;
@@ -239,62 +237,68 @@ class DplManpowerMasterScreen extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                shiftsAsync.when(
-                  loading: () => const SizedBox.shrink(),
-                  error: (_, _) => const SizedBox.shrink(),
-                  data: (res) {
-                    if (res.isError) return const SizedBox.shrink();
-                    final shifts = res.data ?? const <DplShift>[];
-                    return DropdownButtonFormField<int?>(
-                      initialValue: shiftId,
-                      decoration:
-                          const InputDecoration(labelText: 'Shift'),
-                      items: [
-                        const DropdownMenuItem<int?>(
-                          value: null,
-                          child: Text('All shifts'),
-                        ),
-                        ...shifts.map(
-                          (s) => DropdownMenuItem<int?>(
-                            value: s.id,
-                            child: Text(
-                              s.name.isEmpty
-                                  ? 'Shift ${s.code}'
-                                  : s.name,
+                // Watched here, not read once when the sheet opens: neither list
+                // may have been loaded yet.
+                Consumer(
+                  builder: (_, ref, _) => ref.watch(dplShiftsProvider).when(
+                      loading: () => const SizedBox.shrink(),
+                      error: (_, _) => const SizedBox.shrink(),
+                      data: (res) {
+                        if (res.isError) return const SizedBox.shrink();
+                        final shifts = res.data ?? const <DplShift>[];
+                        return DropdownButtonFormField<int?>(
+                          initialValue: shiftId,
+                          decoration:
+                              const InputDecoration(labelText: 'Shift'),
+                          items: [
+                            const DropdownMenuItem<int?>(
+                              value: null,
+                              child: Text('All shifts'),
                             ),
-                          ),
-                        ),
-                      ],
-                      onChanged: (v) => setSheet(() => shiftId = v),
-                    );
-                  },
+                            ...shifts.map(
+                              (s) => DropdownMenuItem<int?>(
+                                value: s.id,
+                                child: Text(
+                                  s.name.isEmpty
+                                      ? 'Shift ${s.code}'
+                                      : s.name,
+                                ),
+                              ),
+                            ),
+                          ],
+                          onChanged: (v) => setSheet(() => shiftId = v),
+                        );
+                      },
+                    ),
                 ),
                 const SizedBox(height: 12),
-                machinesAsync.when(
-                  loading: () => const SizedBox.shrink(),
-                  error: (_, _) => const SizedBox.shrink(),
-                  data: (res) {
-                    if (res.isError) return const SizedBox.shrink();
-                    final ms = res.data ?? const <DplMachine>[];
-                    return DropdownButtonFormField<int?>(
-                      initialValue: machineId,
-                      decoration:
-                          const InputDecoration(labelText: 'Machine'),
-                      items: [
-                        const DropdownMenuItem<int?>(
-                          value: null,
-                          child: Text('All machines (incl. shift-wide)'),
-                        ),
-                        ...ms.map(
-                          (m) => DropdownMenuItem<int?>(
-                            value: m.id,
-                            child: Text(m.name),
-                          ),
-                        ),
-                      ],
-                      onChanged: (v) => setSheet(() => machineId = v),
-                    );
-                  },
+                Consumer(
+                  builder: (_, ref, _) => ref.watch(dplMachinesProvider).when(
+                      loading: () => const SizedBox.shrink(),
+                      error: (_, _) => const SizedBox.shrink(),
+                      data: (res) {
+                        if (res.isError) return const SizedBox.shrink();
+                        final ms = res.data ?? const <DplMachine>[];
+                        return DropdownButtonFormField<int?>(
+                          initialValue: machineId,
+                          decoration:
+                              const InputDecoration(labelText: 'Machine'),
+                          items: [
+                            const DropdownMenuItem<int?>(
+                              value: null,
+                              child: Text('All machines (incl. shift-wide)'),
+                            ),
+                            ...ms.map(
+                              (m) => DropdownMenuItem<int?>(
+                                value: m.id,
+                                child: Text(m.name),
+                              ),
+                            ),
+                          ],
+                          onChanged: (v) => setSheet(() => machineId = v),
+                        );
+                      },
+                    ),
                 ),
                 const SizedBox(height: 16),
                 Row(

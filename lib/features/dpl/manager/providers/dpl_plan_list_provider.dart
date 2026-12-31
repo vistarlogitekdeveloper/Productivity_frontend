@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/dpl_api_response.dart';
 import '../../core/dpl_api_service.dart';
 import '../../models/dpl_production_plan.dart';
+import 'dpl_period.dart';
 
 class DplPlanListFilters {
   final DateTime? from;
@@ -18,6 +19,12 @@ class DplPlanListFilters {
     this.supervisorUserId,
     this.status,
   });
+
+  /// This month's plans, and any already made for later. There is no end
+  /// date on purpose: many plans are entered the day before, and on the last
+  /// day of a month that next day is in the next one.
+  DplPlanListFilters.thisMonth(DateTime today)
+      : this(from: dplMonthStart(today));
 
   static const Object _sentinel = Object();
 
@@ -57,10 +64,15 @@ final dplPlanListFiltersProvider =
 
 class DplPlanListFiltersController extends Notifier<DplPlanListFilters> {
   @override
-  DplPlanListFilters build() => const DplPlanListFilters();
+  DplPlanListFilters build() => _start();
+
+  DplPlanListFilters _start() =>
+      DplPlanListFilters.thisMonth(ref.read(dplTodayProvider)());
 
   void update(DplPlanListFilters next) => state = next;
-  void clear() => state = const DplPlanListFilters();
+
+  /// Back to how the list opens: this month, every machine and person.
+  void clear() => state = _start();
 }
 
 final dplPlanListProvider = FutureProvider.autoDispose<

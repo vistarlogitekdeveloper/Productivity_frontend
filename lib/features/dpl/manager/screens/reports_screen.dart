@@ -22,6 +22,7 @@ import '../../models/dpl_reports.dart';
 import '../providers/dpl_daily_log_report_provider.dart';
 import '../providers/dpl_masters_provider.dart';
 import '../providers/dpl_monthly_chart_provider.dart';
+import '../providers/dpl_period.dart';
 import '../services/dpl_chart_excel_exporter.dart';
 import '../services/dpl_chart_style_tokens.dart';
 import '../services/dpl_daily_log_exporter.dart';
@@ -465,6 +466,7 @@ class _DplReportsScreenState extends ConsumerState<DplReportsScreen>
           DplRefreshIconButton(
             tooltip: 'Refresh all',
             onRefresh: () async {
+              ref.read(dplReportRangeProvider.notifier).moveToToday();
               ref.invalidate(dplPlanVsActualReportProvider);
               ref.invalidate(dplDowntimeReportProvider);
               ref.invalidate(dplSupervisorPerformanceReportProvider);
@@ -540,33 +542,30 @@ class _RangeBar extends ConsumerWidget {
         lastDate: DateTime(2100),
       );
       if (picked == null) return;
+      // The range as it is now, not as it was when this was drawn: the two
+      // dates are asked for one after the other, and the second used to put
+      // the old first date back.
+      final now = ref.read(dplReportRangeProvider);
       ref.read(dplReportRangeProvider.notifier).set(
-            DplReportRange(
-              from: isFrom ? picked : range.from,
-              to: isFrom ? range.to : picked,
-              machineId: range.machineId,
-            ),
+            isFrom ? now.copyWith(from: picked) : now.copyWith(to: picked),
           );
     }
 
     Future<void> quickRange(int days) async {
-      final today = DateTime.now();
-      final from = DateTime(today.year, today.month, today.day - (days - 1));
+      final today = ref.read(dplTodayProvider)();
       ref.read(dplReportRangeProvider.notifier).set(
             DplReportRange(
-              from: from,
-              to: DateTime(today.year, today.month, today.day),
+              from: DateTime(today.year, today.month, today.day - (days - 1)),
+              to: today,
               machineId: range.machineId,
             ),
           );
     }
 
     void mtd() {
-      final today = DateTime.now();
       ref.read(dplReportRangeProvider.notifier).set(
-            DplReportRange(
-              from: DateTime(today.year, today.month, 1),
-              to: DateTime(today.year, today.month, today.day),
+            DplReportRange.monthToDate(
+              ref.read(dplTodayProvider)(),
               machineId: range.machineId,
             ),
           );
@@ -698,10 +697,7 @@ class _MachineFilterBar extends ConsumerWidget {
                   selected: selected == null,
                   onTap: () => ref
                       .read(dplReportRangeProvider.notifier)
-                      .set(DplReportRange(
-                        from: range.from,
-                        to: range.to,
-                      )),
+                      .set(range.copyWith(machineId: null)),
                 ),
                 const SizedBox(width: 6),
                 for (final m in machines) ...[
@@ -710,11 +706,7 @@ class _MachineFilterBar extends ConsumerWidget {
                     selected: selected == m.id,
                     onTap: () => ref
                         .read(dplReportRangeProvider.notifier)
-                        .set(DplReportRange(
-                          from: range.from,
-                          to: range.to,
-                          machineId: m.id,
-                        )),
+                        .set(range.copyWith(machineId: m.id)),
                   ),
                   const SizedBox(width: 6),
                 ],
