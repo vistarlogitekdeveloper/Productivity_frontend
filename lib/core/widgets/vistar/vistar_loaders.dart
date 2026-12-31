@@ -2,7 +2,6 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../theme/vistar_palette.dart';
 import 'vistar_brand.dart';
@@ -77,8 +76,8 @@ class _VistarBreathingSState extends State<VistarBreathingS>
   }
 }
 
-/// `.s-orbit` — two counter-spinning rings around a breathing S. The splash
-/// loader, and the loader for long hand-offs.
+/// `.s-orbit` — two counter-spinning rings around a breathing S: the loader
+/// for long hand-offs.
 ///
 /// [size] is the S itself (96 in the spec); the rings take ~2.08× that.
 class VistarOrbitLoader extends StatefulWidget {
@@ -188,70 +187,6 @@ class _OrbitRingPainter extends CustomPainter {
       old.left != left;
 }
 
-/// `.splash-bar` — a ribbon segment sweeping across a faint track.
-class VistarRibbonBar extends StatefulWidget {
-  final double width;
-  final double height;
-
-  const VistarRibbonBar({super.key, this.width = 200, this.height = 4});
-
-  @override
-  State<VistarRibbonBar> createState() => _VistarRibbonBarState();
-}
-
-class _VistarRibbonBarState extends State<VistarRibbonBar>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final seg = widget.width * 0.4;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        width: widget.width,
-        height: widget.height,
-        color: VistarPalette.isDark
-            ? const Color(0x12FFFFFF)
-            : const Color(0x142A1850),
-        child: AnimatedBuilder(
-          animation: _c,
-          builder: (context, _) {
-            // translateX(-110%) → translateX(360%) of the 40% segment.
-            final t = Curves.easeInOut.transform(_c.value);
-            final dx = seg * (-1.1 + 4.7 * t);
-            return Stack(
-              children: [
-                Positioned(
-                  left: dx,
-                  top: 0,
-                  bottom: 0,
-                  width: seg,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: VistarPalette.ribbonFlat,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
 // ───────────────────────────────────────────────────────────────────
 // Route-change loader
 // ───────────────────────────────────────────────────────────────────
@@ -278,7 +213,7 @@ class VistarRouteLoader extends NavigatorObserver {
 
   void _flash(Route<dynamic>? route) {
     if (!enabled || route is! PageRoute) return;
-    // The very first route is covered by the splash — don't stack loaders.
+    // Not on the very first screen: it follows the logo in web/index.html.
     if (!_primed) {
       _primed = true;
       return;
@@ -374,151 +309,6 @@ class _VistarRouteLoaderOverlayState extends State<VistarRouteLoaderOverlay>
           ),
         ),
       ],
-    );
-  }
-}
-
-// ───────────────────────────────────────────────────────────────────
-// Splash
-// ───────────────────────────────────────────────────────────────────
-
-/// Cold-start splash: orbit loader, wordmark, tagline and ribbon bar over a
-/// glowing page. Covers the app for ~2.2s while the router and session
-/// restore settle underneath, then fades away. Shown once per launch.
-class VistarSplashGate extends StatefulWidget {
-  final Widget child;
-
-  /// Total time on screen, including the fade-out.
-  final Duration duration;
-
-  const VistarSplashGate({
-    super.key,
-    required this.child,
-    this.duration = const Duration(milliseconds: 2200),
-  });
-
-  @override
-  State<VistarSplashGate> createState() => _VistarSplashGateState();
-}
-
-class _VistarSplashGateState extends State<VistarSplashGate>
-    with SingleTickerProviderStateMixin {
-  static const _fade = Duration(milliseconds: 380);
-
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: widget.duration,
-  );
-  bool _done = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _c.addStatusListener((s) {
-      if (s == AnimationStatus.completed && mounted) {
-        setState(() => _done = true);
-      }
-    });
-    _c.forward();
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_done) return widget.child;
-    final fadeStart =
-        1 - _fade.inMilliseconds / widget.duration.inMilliseconds;
-    return Stack(
-      children: [
-        widget.child,
-        Positioned.fill(
-          child: AnimatedBuilder(
-            animation: _c,
-            builder: (context, child) {
-              final v = _c.value;
-              final o = v < fadeStart
-                  ? 1.0
-                  : (1 - (v - fadeStart) / (1 - fadeStart)).clamp(0.0, 1.0);
-              return Opacity(opacity: o, child: child);
-            },
-            child: const VistarSplash(),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// The splash artwork on its own (also used by previews).
-class VistarSplash extends StatelessWidget {
-  const VistarSplash({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = VistarPalette.isDark;
-    return Material(
-      color: VistarPalette.bg,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(0, -0.15),
-            radius: 1.1,
-            colors: dark
-                ? const [Color(0xFF1A1030), Color(0xFF070611)]
-                : const [Color(0xFFFFFFFF), Color(0xFFF1ECF8)],
-          ),
-        ),
-        child: Stack(
-          children: [
-            // Soft brand bloom behind the orbit.
-            Center(
-              child: Container(
-                width: 420,
-                height: 420,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      VistarPalette.pink.withValues(alpha: dark ? 0.16 : 0.08),
-                      VistarPalette.pink.withValues(alpha: 0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            SafeArea(
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const VistarOrbitLoader(size: 96),
-                    const SizedBox(height: 18),
-                    const VistarWordmark(height: 78),
-                    const SizedBox(height: 14),
-                    Text(
-                      'THE PULSE OF YOUR SHOP FLOOR',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.manrope(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 3,
-                        color: VistarPalette.txt3,
-                      ),
-                    ),
-                    const SizedBox(height: 26),
-                    const VistarRibbonBar(),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -148,13 +148,28 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  fonts:
+    # On the web, Flutter downloads Roboto from Google before it draws anything,
+    # unless the app has a family of that name. No screen uses Roboto, so the
+    # file the app needs first stands in for it.
+    - family: Roboto
+      fonts:
+        - asset: assets/google_fonts/Manrope-Regular.ttf
+
   assets:
     # Vistar brand assets — drop 1x / 2x / 3x PNGs at these paths.
     # The VistarLogo widget falls back to a text placeholder if any
     # variant is missing so screens never crash before the files land.
-    - assets/images/
-    - assets/images/2.0x/
-    - assets/images/3.0x/
+    # By name: the folder also holds the master logos the launcher icons are
+    # made from (2.5 MB), which no screen shows. 2.0x copies come along.
+    - assets/images/vistar_grain.png
+    - assets/images/vistar_mark.png
+    - assets/images/vistar_mark_sm.png
+    - assets/images/vistar_wordmark.png
+    # Found by google_fonts by name, so it does not download them. Made by
+    # tool/subset_fonts.sh. Families on a few screens only (Inter, Saira
+    # Condensed, the monospaced ones) are still fetched when such a screen opens.
+    - assets/google_fonts/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

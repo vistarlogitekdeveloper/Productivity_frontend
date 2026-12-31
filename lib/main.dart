@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'core/startup/start_up.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_mode_provider.dart';
 import 'core/theme/vistar_theme_sync.dart';
@@ -10,7 +12,8 @@ import 'core/widgets/vistar/vistar_loaders.dart';
 import 'data/repositories/local_storage_repository.dart';
 
 void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  binding.deferFirstFrame();
 
   // Usage analytics: off unless the build carries ET_APP_ID + ET_WRITE_KEY
   // (lib/core/telemetry/telemetry.dart). Never blocks or breaks start-up.
@@ -19,15 +22,24 @@ void main() async {
   // Await shared preferences to prevent provider lookup errors
   final sharedPrefs = await SharedPreferences.getInstance();
 
+  final container = ProviderContainer(
+    overrides: [
+      sharedPreferencesProvider.overrideWithValue(
+        AsyncValue.data(sharedPrefs),
+      ),
+    ],
+  );
+  await restoreSession(container);
+
   runApp(
-    ProviderScope(
-      overrides: [
-        sharedPreferencesProvider.overrideWithValue(
-          AsyncValue.data(sharedPrefs),
-        ),
-      ],
+    UncontrolledProviderScope(
+      container: container,
       child: const ProductionMonitoringApp(),
     ),
+  );
+  // Building the first screen is what asks for its fonts.
+  binding.addPostFrameCallback(
+    (_) => showWhen(binding, GoogleFonts.pendingFonts()),
   );
 }
 
@@ -57,10 +69,8 @@ class ProductionMonitoringApp extends ConsumerWidget {
         themeAnimationDuration: Duration.zero,
         routerConfig: router,
         debugShowCheckedModeBanner: false,
-        builder: (context, child) => VistarSplashGate(
-          child: VistarRouteLoaderOverlay(
-            child: child ?? const SizedBox.shrink(),
-          ),
+        builder: (context, child) => VistarRouteLoaderOverlay(
+          child: child ?? const SizedBox.shrink(),
         ),
       ),
     );
