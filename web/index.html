@@ -17,6 +17,8 @@
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
+  <!-- For the start screen below; Flutter puts its own in place of it. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="Vistar Pulse — production tracking & shop-floor activity.">
 
@@ -31,16 +33,93 @@
 
   <title>Vistar Pulse</title>
   <link rel="manifest" href="manifest.json">
+
+  <!-- The drawing engine comes from here; saves the greeting later. -->
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+
+  <!-- Shown until the app draws its first picture. Colours: VistarPalette. -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #F7F5FB; }
+    #start {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 22px; padding: 24px;
+      box-sizing: border-box; text-align: center; color: #5B5675;
+      font: 500 14px/1.5 system-ui, sans-serif;
+      background: radial-gradient(circle at 50% 42%, #FFFFFF, #F1ECF8 75%);
+    }
+    #start img { width: 88px; height: 88px; animation: start-breathe 1.8s ease-in-out infinite; }
+    #start .bar { width: 160px; height: 3px; border-radius: 3px; overflow: hidden; background: rgba(122, 31, 176, .14); }
+    #start .bar i {
+      display: block; width: 40%; height: 100%; border-radius: 3px;
+      background: linear-gradient(90deg, #7A1FB0, #E0218A, #F0480C, #F0C000);
+      animation: start-sweep 1.3s ease-in-out infinite;
+    }
+    #start p { margin: 0; min-height: 42px; max-width: 280px; }
+    #start button {
+      font: 600 14px system-ui, sans-serif; color: #fff; background: #7A1FB0;
+      border: 0; border-radius: 10px; padding: 12px 22px;
+    }
+    #start.failed img { animation: none; }
+    #start.failed .bar, #start button { display: none; }
+    #start.failed button { display: block; }
+    html.dark, html.dark body { background: #070611; }
+    html.dark #start { color: #A9A3C7; background: radial-gradient(circle at 50% 42%, #1A1030, #070611 75%); }
+    @keyframes start-breathe { 50% { transform: scale(1.06); } }
+    @keyframes start-sweep { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+    @media (prefers-reduced-motion: reduce) { #start img, #start .bar i { animation: none; } }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
+  <div id="start" role="status" aria-label="Vistar Pulse is starting">
+    <img alt="" src="data:image/webp;base64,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">
+    <div class="bar"><i></i></div>
+    <p></p>
+    <button type="button" onclick="location.reload()">Try again</button>
+  </div>
 
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
-  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // The app is light unless this person chose dark (ThemeModeController).
+    try {
+      if (localStorage.getItem('flutter.THEME_MODE') === '"dark"') document.documentElement.classList.add('dark');
+    } catch (_) {}
+
+    (() => {
+      const start = document.getElementById('start');
+      const say = (text) => { start.querySelector('p').textContent = text; };
+      const slow = setTimeout(() => say('Still loading. The first start on a slow connection takes a little longer.'), 8000);
+      const failed = () => {
+        clearTimeout(slow);
+        start.classList.add('failed');
+        say('Vistar Pulse could not be loaded. Check the connection and try again.');
+      };
+      // The app's own code, when it does not arrive, reports here and nowhere else.
+      const onError = (e) => { if (e.target && e.target.tagName === 'SCRIPT') failed(); };
+      addEventListener('error', onError, true);
+      addEventListener('flutter-first-frame', () => {
+        clearTimeout(slow);
+        removeEventListener('error', onError, true);
+        start.remove();
+      }, { once: true });
+      window.startFailed = failed;
+    })();
+  </script>
+
+  <!-- Flutter's own start script, written into the page to save a round trip. -->
+  <script>
+    {{flutter_js}}
+    {{flutter_build_config}}
+    _flutter.loader.load({
+      serviceWorkerSettings: { serviceWorkerVersion: {{flutter_service_worker_version}} },
+      // Only so that a drawing engine that cannot be fetched is noticed too.
+      onEntrypointLoaded: async (app) => {
+        try {
+          await (await app.initializeEngine()).runApp();
+        } catch (error) {
+          window.startFailed();
+          throw error;
+        }
+      },
+    });
+  </script>
 </body>
 </html>

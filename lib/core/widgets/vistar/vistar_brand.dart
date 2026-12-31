@@ -13,7 +13,7 @@ abstract final class VistarAssets {
   /// S mark, 140px — sidebar glyph, app-bar glyph, login mini-mark.
   static const String markSmall = 'assets/images/vistar_mark_sm.png';
 
-  /// Wordmark, 486px (+2x) — splash and login only.
+  /// Wordmark, 486px (+2x) — login only.
   static const String wordmark = 'assets/images/vistar_wordmark.png';
 
   /// 120px tileable grain for the ambient background.
@@ -63,7 +63,7 @@ class VistarMark extends StatelessWidget {
   }
 }
 
-/// The full Vistar Pulse wordmark. Splash and login only — everywhere else
+/// The full Vistar Pulse wordmark. Login only — everywhere else
 /// the product is identified by the S mark plus a Bricolage name.
 class VistarWordmark extends StatelessWidget {
   final double height;

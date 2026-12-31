@@ -12,7 +12,7 @@ import 'vistar_logo.dart';
 /// Layout (left → right):
 ///   * Leading — back arrow when the route can pop, otherwise the
 ///     Vistar "S" glyph (plus the Bricolage product name on wide screens —
-///     the wordmark itself is reserved for splash and login).
+///     the wordmark itself is reserved for the login page).
 ///   * Title — bold display + optional [subtitle] widget below (e.g. a
 ///     "Live • updated 12s ago" indicator).
 ///   * Actions — caller-supplied widgets followed by [DplUserMenu]
