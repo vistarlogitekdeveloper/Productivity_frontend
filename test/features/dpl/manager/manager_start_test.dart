@@ -254,7 +254,18 @@ void main() {
         'to': '2026-12-15',
         'group_by': 'machine',
       });
-      expect(find.textContaining('01 Dec'), findsOneWidget);
+      expect(find.text('01 – 15 Dec'), findsOneWidget);
+    });
+
+    testWidgets('writes the period short enough for a phone', (tester) async {
+      today = DateTime(2027, 1, 1);
+      await openShell(tester);
+      await tab(tester, 'Reports');
+      expect(find.text('01 Jan'), findsOneWidget);
+
+      await tester.tap(find.text('7D'));
+      await settle(tester);
+      expect(find.text('26 Dec – 01 Jan'), findsOneWidget);
     });
 
     testWidgets('shows the totals the server sent', (tester) async {

@@ -571,10 +571,21 @@ class _RangeBar extends ConsumerWidget {
           );
     }
 
-    final rangeLabel = range.from == null && range.to == null
-        ? 'All time'
-        : '${range.from == null ? "…" : fmt.format(range.from!)} → '
-            '${range.to == null ? "…" : fmt.format(range.to!)}';
+    // As short as it can be: beside the chips a phone has room for about
+    // eleven characters, and this is the first thing to read here.
+    String rangeLabel() {
+      final from = range.from;
+      final to = range.to;
+      if (from == null && to == null) return 'All time';
+      if (from != null && to != null) {
+        if (from == to) return fmt.format(from);
+        if (from.year == to.year && from.month == to.month) {
+          return '${DateFormat('dd').format(from)} – ${fmt.format(to)}';
+        }
+      }
+      return '${from == null ? "…" : fmt.format(from)} – '
+          '${to == null ? "…" : fmt.format(to)}';
+    }
 
     return Container(
       width: double.infinity,
@@ -591,8 +602,10 @@ class _RangeBar extends ConsumerWidget {
                 await pickRange(isFrom: false);
               },
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: EdgeInsets.symmetric(
+                  horizontal: _isMobile(context) ? 9 : 12,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: DplColors.cardBg,
                   borderRadius: BorderRadius.circular(12),
@@ -603,17 +616,22 @@ class _RangeBar extends ConsumerWidget {
                     Icon(Icons.date_range, size: 18, color: _kPrimary),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        rangeLabel,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
+                      // Slightly smaller rather than cut off: half a date
+                      // says nothing.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          rangeLabel(),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
                         ),
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    Icon(Icons.expand_more,
-                        size: 18, color: _kNeutral),
+                    if (!_isMobile(context))
+                      Icon(Icons.expand_more, size: 18, color: _kNeutral),
                   ],
                 ),
               ),

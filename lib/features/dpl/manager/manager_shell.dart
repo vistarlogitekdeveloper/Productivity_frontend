@@ -142,7 +142,8 @@ class _EmbeddedPlanList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: DplAppBar(
-        title: 'Production Plans',
+        // Two buttons leave a phone no room for the long name.
+        title: MediaQuery.sizeOf(context).width < 480 ? 'Plans' : 'Production Plans',
         actions: [
           IconButton(
             tooltip: 'Filter',
