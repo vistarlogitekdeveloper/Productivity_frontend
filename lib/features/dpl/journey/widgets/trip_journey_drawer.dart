@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/design/dpl_theme.dart';
 import '../../core/dpl_api_service.dart';
+import '../../core/widgets/dpl_stale_note.dart';
 import '../../models/dpl_trip_journey_event.dart';
 
 /// Vertical stepper showing all 5 possible post-dispatch journey events
@@ -49,6 +50,12 @@ class _TripJourneyDrawerState extends ConsumerState<TripJourneyDrawer> {
 
   Future<List<DplTripJourneyEvent>>? _future;
 
+  /// The last steps the server gave, and when. They stay on the screen when a
+  /// refresh fails ([_stale]), unless the server refused.
+  List<DplTripJourneyEvent>? _events;
+  DateTime? _loadedAt;
+  bool _stale = false;
+
   @override
   void initState() {
     super.initState();
@@ -59,14 +66,19 @@ class _TripJourneyDrawerState extends ConsumerState<TripJourneyDrawer> {
     final api = ref.read(dplApiServiceProvider);
     final res = await api.listTripJourney(widget.tripId);
     if (res.isError) {
+      if (res.isRefusal) _events = null;
+      _stale = _events != null;
+      if (_stale) return _events!;
       throw Exception(res.error ?? 'Failed to load journey');
     }
-    return res.data ?? const <DplTripJourneyEvent>[];
+    _loadedAt = DateTime.now();
+    _stale = false;
+    return _events = res.data ?? const <DplTripJourneyEvent>[];
   }
 
   Future<void> _refresh() async {
     final fresh = _load();
-    setState(() => _future = fresh);
+    setState(() { _future = fresh; });
     await fresh;
   }
 
@@ -151,7 +163,7 @@ class _TripJourneyDrawerState extends ConsumerState<TripJourneyDrawer> {
     return FutureBuilder<List<DplTripJourneyEvent>>(
       future: _future,
       builder: (context, snap) {
-        if (snap.connectionState == ConnectionState.waiting) {
+        if (snap.connectionState == ConnectionState.waiting && !snap.hasData) {
           return const Center(
             child: Padding(
               padding: EdgeInsets.all(24),
@@ -188,14 +200,21 @@ class _TripJourneyDrawerState extends ConsumerState<TripJourneyDrawer> {
         };
         return RefreshIndicator(
           onRefresh: _refresh,
-          child: ListView.builder(
+          child: ListView(
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-            itemCount: _stages.length,
-            itemBuilder: (_, i) => _stageTile(
-              stage: _stages[i],
-              event: byEvent[_stages[i]],
-              isLast: i == _stages.length - 1,
-            ),
+            children: [
+              if (_stale && _loadedAt != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: DplStaleNote(since: _loadedAt!),
+                ),
+              for (final stage in _stages)
+                _stageTile(
+                  stage: stage,
+                  event: byEvent[stage],
+                  isLast: stage == _stages.last,
+                ),
+            ],
           ),
         );
       },

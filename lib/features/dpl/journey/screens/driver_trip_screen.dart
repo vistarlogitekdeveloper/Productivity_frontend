@@ -7,12 +7,15 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../../auth/auth_provider.dart';
 import '../../core/design/dpl_theme.dart';
 import '../../core/dpl_api_service.dart';
 import '../../core/widgets/dpl_app_bar.dart';
 import '../../core/widgets/dpl_snack.dart';
+import '../../core/widgets/dpl_stale_note.dart';
 import '../../models/dpl_leci_scan.dart';
 import '../../models/dpl_consolidated_slip.dart';
+import '../../models/dpl_dispatch_trip.dart';
 import '../../models/dpl_trip_journey_event.dart';
 import '../../tracking/services/trip_location_tracker.dart';
 import '../../tracking/widgets/driver_share_location_card.dart';
@@ -33,6 +36,11 @@ import '../widgets/trip_journey_drawer.dart';
 ///
 /// Polls the journey every 15s so the driver's UI advances the moment
 /// Security / QRE act on the other side.
+///
+/// The driver stands at a gate, often with a weak line. Once the trip and its
+/// QR are on the screen they stay there when a refresh fails, with a small
+/// line saying since when. They go only when the server says so: the trip is
+/// complete, cancelled, with another driver, or not theirs to see.
 class DriverTripScreen extends ConsumerStatefulWidget {
   final int tripId;
   const DriverTripScreen({super.key, required this.tripId});
@@ -49,6 +57,17 @@ class _DriverTripScreenState extends ConsumerState<DriverTripScreen> {
   bool _busy = false;
   Timer? _poll;
 
+  /// When the trip on the screen came from the server.
+  DateTime? _loadedAt;
+
+  /// The last refresh failed; what is shown is from [_loadedAt].
+  bool _stale = false;
+
+  /// On a weak line two refreshes can be under way at once and end in the
+  /// wrong order. An answer older than the one on the screen is dropped.
+  int _lastRequest = 0;
+  int _shownRequest = 0;
+
   @override
   void initState() {
     super.initState();
@@ -63,29 +82,95 @@ class _DriverTripScreenState extends ConsumerState<DriverTripScreen> {
   }
 
   Future<void> _load({bool silent = false}) async {
-    if (!silent) setState(() { _loading = true; _error = null; });
+    final request = ++_lastRequest;
+    if (!silent) setState(() { _loading = true; if (_consolidated == null) _error = null; });
+    String? error;
+    var refused = false;
+    DplConsolidatedSlip? slip;
+    var events = const <DplTripJourneyEvent>[];
     try {
       final api = ref.read(dplApiServiceProvider);
       final cf = api.getConsolidatedSlip(widget.tripId);
       final jf = api.listTripJourney(widget.tripId);
       final cRes = await cf;
       final jRes = await jf;
-      if (cRes.isError) throw Exception(cRes.error ?? 'Failed to load trip');
-      if (jRes.isError) throw Exception(jRes.error ?? 'Failed to load journey');
-      if (!mounted) return;
-      setState(() {
-        _consolidated = cRes.data;
-        _events = jRes.data ?? const [];
-        _loading = false;
-      });
-      _syncTracking();
+      slip = cRes.data;
+      events = jRes.data ?? const [];
+      refused = cRes.isRefusal || jRes.isRefusal;
+      if (cRes.isError && (cRes.isRefusal || !jRes.isRefusal)) {
+        error = cRes.error ?? 'Failed to load trip';
+      } else if (jRes.isError) {
+        error = jRes.error ?? 'Failed to load journey';
+      }
     } catch (e) {
-      if (!mounted) return;
+      error = e.toString().replaceFirst('Exception: ', '');
+    }
+    if (!mounted) return;
+    if (request < _shownRequest) {
+      if (!silent) setState(() => _loading = false);
+      return;
+    }
+
+    final gone = slip == null ? null : _whyGone(slip.trip);
+    if (gone != null || refused) {
+      _shownRequest = request;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _consolidated = null;
+        _events = const [];
+        _stale = false;
+        _error = gone ?? error;
         _loading = false;
       });
+      // The switch for it is gone with the trip, so nobody could stop it.
+      if (gone != null) _stopTracking();
+      return;
     }
+    if (error != null) {
+      setState(() {
+        if (_consolidated != null) {
+          _stale = true;
+        } else {
+          // Nothing to keep. A reason the server gave earlier says more than
+          // a line that dropped after it.
+          _error ??= error;
+        }
+        _loading = false;
+      });
+      return;
+    }
+    _shownRequest = request;
+    setState(() {
+      _consolidated = slip;
+      _events = events;
+      _loadedAt = DateTime.now();
+      _stale = false;
+      _error = null;
+      _loading = false;
+    });
+    _syncTracking();
+  }
+
+  /// Why this trip is no longer this driver's to show, or null when it is.
+  String? _whyGone(DplTrip trip) {
+    if (trip.status == DplTripStatus.cancelled) {
+      return 'Trip #${trip.tripNumber} was cancelled. Ask the dispatch office what to do.';
+    }
+    final me = int.tryParse(ref.read(authControllerProvider).value?.id ?? '');
+    final driver = trip.driverUserId;
+    if (me != null && driver != null && driver != me) {
+      return 'Trip #${trip.tripNumber} is now with another driver. Your own trips are under My Trips.';
+    }
+    return null;
+  }
+
+  /// Shows a step the server has just recorded, without waiting for the
+  /// refresh that follows: on a weak line that one may fail, and the old step
+  /// would invite the driver to do it again.
+  void _recorded(DplTripJourneyEvent? event) {
+    if (event == null || event.event.isEmpty) return;
+    // Whatever was asked before this step does not know about it.
+    _shownRequest = _lastRequest + 1;
+    setState(() => _events = [..._events, event]);
   }
 
   String get _currentStage {
@@ -110,15 +195,20 @@ class _DriverTripScreenState extends ConsumerState<DriverTripScreen> {
   ///     resumes a share the driver had already switched on (the tracker
   ///     checks its own persisted trip id), never starts one unasked.
   void _syncTracking() {
-    final tracker = ref.read(tripLocationTrackerProvider.notifier);
     if (_tripClosed) {
-      if (ref.read(tripLocationTrackerProvider).isTracking(widget.tripId)) {
-        unawaited(tracker.stop());
-      }
+      _stopTracking();
       return;
     }
     if (_inTrackingWindow) {
-      unawaited(tracker.resumeIfInterrupted(widget.tripId));
+      unawaited(ref
+          .read(tripLocationTrackerProvider.notifier)
+          .resumeIfInterrupted(widget.tripId));
+    }
+  }
+
+  void _stopTracking() {
+    if (ref.read(tripLocationTrackerProvider).isTracking(widget.tripId)) {
+      unawaited(ref.read(tripLocationTrackerProvider.notifier).stop());
     }
   }
 
@@ -150,11 +240,16 @@ class _DriverTripScreenState extends ConsumerState<DriverTripScreen> {
           ),
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? _errorView(_error!)
-              : _buildBody(),
+      body: _consolidated != null
+          ? Column(
+              children: [
+                if (_loading) const LinearProgressIndicator(minHeight: 3),
+                Expanded(child: _buildBody()),
+              ],
+            )
+          : _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _errorView(_error ?? 'Failed to load trip'),
     );
   }
 
@@ -184,6 +279,8 @@ class _DriverTripScreenState extends ConsumerState<DriverTripScreen> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_stale && _loadedAt != null)
+            DplStaleNote(since: _loadedAt!, next: 'Trying again…'),
           _header(trip, stage),
           if (_inTrackingWindow || _tripClosed) ...[
             const SizedBox(height: 12),
@@ -524,6 +621,7 @@ class _DriverTripScreenState extends ConsumerState<DriverTripScreen> {
       return;
     }
     DplSnacks.success(context, 'TATA Gate In recorded.');
+    _recorded(res.data);
     await _load();
   }
 
@@ -568,6 +666,7 @@ class _DriverTripScreenState extends ConsumerState<DriverTripScreen> {
       return;
     }
     DplSnacks.success(context, 'TATA Gate In recorded with LECI photo.');
+    _recorded(res.data);
     await _load();
   }
 
@@ -601,6 +700,7 @@ class _DriverTripScreenState extends ConsumerState<DriverTripScreen> {
       return;
     }
     DplSnacks.success(context, 'Trip complete.');
+    _recorded(res.data);
     await _load();
   }
 }

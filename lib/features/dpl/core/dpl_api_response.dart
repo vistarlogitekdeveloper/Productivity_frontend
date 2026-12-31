@@ -54,6 +54,17 @@ class DplApiResponse<T> {
   bool get isOk => success;
   bool get isError => !success;
 
+  /// The server answered, and the answer is no: not signed in, not allowed,
+  /// or no such record. What a screen shows of it may then not stay there.
+  ///
+  /// Every other failure (no line, a timeout, a server that is restarting,
+  /// which can also show as a bare 404 of the proxy, without a [code]) says
+  /// nothing about the data, so a screen keeps what it already has.
+  bool get isRefusal =>
+      statusCode == 401 ||
+      statusCode == 403 ||
+      (statusCode == 404 && code != null);
+
   /// Returns [data] when present, otherwise the caller-provided fallback.
   T dataOr(T fallback) => data ?? fallback;
 }

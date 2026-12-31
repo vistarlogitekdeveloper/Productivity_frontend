@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../core/design/dpl_theme.dart';
 import '../../core/dpl_api_service.dart';
 import '../../core/widgets/dpl_app_bar.dart';
+import '../../core/widgets/dpl_stale_note.dart';
 import '../../models/dpl_dispatch_trip.dart';
 import 'driver_trip_screen.dart';
 
@@ -22,6 +23,12 @@ class DriverHomeScreen extends ConsumerStatefulWidget {
 class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   Future<List<DplTrip>>? _future;
 
+  /// The last list the server gave, and when. It stays on the screen when a
+  /// refresh fails ([_stale]), unless the server refused.
+  List<DplTrip>? _trips;
+  DateTime? _loadedAt;
+  bool _stale = false;
+
   @override
   void initState() {
     super.initState();
@@ -32,14 +39,19 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     final api = ref.read(dplApiServiceProvider);
     final res = await api.getMyDriverTrips();
     if (res.isError) {
+      if (res.isRefusal) _trips = null;
+      _stale = _trips != null;
+      if (_stale) return _trips!;
       throw Exception(res.error ?? 'Failed to load trips');
     }
-    return res.data ?? const <DplTrip>[];
+    _loadedAt = DateTime.now();
+    _stale = false;
+    return _trips = res.data ?? const <DplTrip>[];
   }
 
   Future<void> _refresh() async {
     final fresh = _load();
-    setState(() => _future = fresh);
+    setState(() { _future = fresh; });
     await fresh;
   }
 
@@ -51,18 +63,23 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       body: FutureBuilder<List<DplTrip>>(
         future: _future,
         builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
+          if (snap.connectionState == ConnectionState.waiting && !snap.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
           if (snap.hasError) {
             return _error(snap.error.toString().replaceFirst('Exception: ', ''));
           }
           final trips = snap.data ?? const <DplTrip>[];
+          final stale = _stale && _loadedAt != null
+              ? DplStaleNote(since: _loadedAt!)
+              : null;
           if (trips.isEmpty) {
             return RefreshIndicator(
               onRefresh: _refresh,
               child: ListView(
+                padding: const EdgeInsets.all(16),
                 children: [
+                  ?stale,
                   SizedBox(height: 120),
                   Icon(Icons.local_shipping_outlined,
                       size: 64, color: DplColors.textSecondary),
@@ -89,11 +106,15 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
           }
           return RefreshIndicator(
             onRefresh: _refresh,
-            child: ListView.separated(
+            child: ListView(
               padding: const EdgeInsets.all(16),
-              itemCount: trips.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (_, i) => _tripCard(trips[i]),
+              children: [
+                ?stale,
+                for (final (i, trip) in trips.indexed) ...[
+                  if (i > 0) const SizedBox(height: 10),
+                  _tripCard(trip),
+                ],
+              ],
             ),
           );
         },
