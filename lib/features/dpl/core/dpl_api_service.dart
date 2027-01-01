@@ -2184,6 +2184,41 @@ class DplApiService {
     );
   }
 
+  /// How many slips, and how many pieces, each (machine, part) has in each
+  /// status. `bucket_counts=only` makes the server count every slip and send
+  /// none. A server that does not know it (before January 2027) ignores it and
+  /// sends its newest 200 slips; those are counted here, as the app used to.
+  Future<DplApiResponse<List<DplSlipBucketCount>>> slipBucketCounts() {
+    return _send<List<DplSlipBucketCount>>(
+      () => _dio.get(
+        DplPaths.dispatchSlips,
+        queryParameters: {'bucket_counts': 'only', 'limit': 200},
+      ),
+      fallback: 'Failed to count the dispatch slips.',
+      fromJson: (data) {
+        final map = data is Map ? data : const {};
+        final counted = map['bucket_counts'];
+        if (counted is List) {
+          return [
+            for (final r in counted.whereType<Map>())
+              (
+                machineId: parseIntOr(r['machine_id']),
+                partId: parseIntOr(r['part_id']),
+                status: '${r['status']}',
+                count: parseIntOr(r['count']),
+                qty: parseIntOr(r['qty']),
+              ),
+          ];
+        }
+        final page = DplDispatchSlipPage.fromJson(Map<String, dynamic>.from(map));
+        return [
+          for (final s in page.items)
+            (machineId: s.machineId, partId: s.partId, status: s.status, count: 1, qty: s.qty),
+        ];
+      },
+    );
+  }
+
   /// `GET /dispatch/slips/:id` — full slip, used by the printable detail
   /// screen so it can render the QR + signatures fresh.
   Future<DplApiResponse<DplDispatchSlip>> getDispatchSlip(int id) {

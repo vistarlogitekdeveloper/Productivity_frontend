@@ -1395,8 +1395,8 @@ class _AvailableBanner extends StatelessWidget {
 /// instantly recognises "this bucket has 3 slips waiting at QA". Tapping
 /// a chip jumps to the Slips tab with the matching status filter.
 ///
-/// Watches [dplBucketSlipCountsProvider] which fetches the user's
-/// recent slips and groups them by `(machine, part)`. While loading or
+/// Watches [dplBucketSlipCountsProvider]: all of the user's slips, counted
+/// by the server per `(machine, part)`. While loading or
 /// for buckets with zero slips, the row is hidden entirely so the card
 /// height stays compact.
 class _DispatchPipelineRow extends ConsumerWidget {
@@ -1429,7 +1429,7 @@ class _DispatchPipelineRow extends ConsumerWidget {
         physics: const BouncingScrollPhysics(),
         children: [
           if (counts.pendingQa.hasAny)
-            _PipelineChip(
+            DplPipelineChip(
               label: 'Pending QA',
               entry: counts.pendingQa,
               fg: DplColors.warning,
@@ -1437,7 +1437,7 @@ class _DispatchPipelineRow extends ConsumerWidget {
               onTap: () => jumpToSlipsTab(DplDispatchSlipStatus.pendingQa),
             ),
           if (counts.pendingDeo.hasAny)
-            _PipelineChip(
+            DplPipelineChip(
               label: 'Pending DEO',
               entry: counts.pendingDeo,
               fg: DplColors.warning,
@@ -1445,7 +1445,7 @@ class _DispatchPipelineRow extends ConsumerWidget {
               onTap: () => jumpToSlipsTab(DplDispatchSlipStatus.pendingDeo),
             ),
           if (counts.pendingPdi.hasAny)
-            _PipelineChip(
+            DplPipelineChip(
               label: 'Pending PDI',
               entry: counts.pendingPdi,
               fg: DplColors.warning,
@@ -1453,7 +1453,7 @@ class _DispatchPipelineRow extends ConsumerWidget {
               onTap: () => jumpToSlipsTab(DplDispatchSlipStatus.pendingPdi),
             ),
           if (counts.approved.hasAny)
-            _PipelineChip(
+            DplPipelineChip(
               label: 'Approved',
               entry: counts.approved,
               fg: DplColors.info,
@@ -1461,7 +1461,7 @@ class _DispatchPipelineRow extends ConsumerWidget {
               onTap: () => jumpToSlipsTab(DplDispatchSlipStatus.approved),
             ),
           if (counts.dispatched.hasAny)
-            _PipelineChip(
+            DplPipelineChip(
               label: 'Dispatched',
               entry: counts.dispatched,
               fg: DplColors.success,
@@ -1469,7 +1469,7 @@ class _DispatchPipelineRow extends ConsumerWidget {
               onTap: () => jumpToSlipsTab(DplDispatchSlipStatus.dispatched),
             ),
           if (counts.rejected.hasAny)
-            _PipelineChip(
+            DplPipelineChip(
               label: 'Rejected',
               entry: counts.rejected,
               fg: DplColors.error,
@@ -1490,14 +1490,16 @@ class _DispatchPipelineRow extends ConsumerWidget {
 ///     subtle secondary suffix ("Dispatched · 152 NOS") so the user
 ///     can see at a glance how much production is "tied up" in that
 ///     part of the pipeline without opening the Slips tab.
-class _PipelineChip extends StatelessWidget {
+@visibleForTesting
+class DplPipelineChip extends StatelessWidget {
   final String label;
   final DplStatusSlipQty entry;
   final Color fg;
   final Color bg;
   final VoidCallback onTap;
 
-  const _PipelineChip({
+  const DplPipelineChip({
+    super.key,
     required this.label,
     required this.entry,
     required this.fg,
@@ -1524,16 +1526,18 @@ class _PipelineChip extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // A circle for a small number, wider for a large one.
                 Container(
-                  width: 18,
+                  constraints: const BoxConstraints(minWidth: 18),
                   height: 18,
+                  padding: const EdgeInsets.symmetric(horizontal: 3.5),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: fg,
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    '${entry.count}',
+                    fmt.format(entry.count),
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w800,

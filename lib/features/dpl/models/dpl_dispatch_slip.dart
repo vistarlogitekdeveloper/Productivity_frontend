@@ -563,6 +563,10 @@ class DplDispatchSlipTotals {
 }
 
 /// One page of slips + pagination + role-aware totals.
+/// One line of the server's count: the slips of one (machine, part) in one
+/// status.
+typedef DplSlipBucketCount = ({int machineId, int partId, String status, int count, int qty});
+
 class DplDispatchSlipPage {
   final List<DplDispatchSlip> items;
   final int page;
