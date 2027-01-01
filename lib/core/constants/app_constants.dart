@@ -187,7 +187,8 @@ class AppConstants {
       isDplSummaryViewerRole(role) ||
       isDplSecurityRole(role) ||
       isDplQreRole(role) ||
-      isDplDriverRole(role);
+      isDplDriverRole(role) ||
+      isDplAuditorRole(role);
 
   /// Whether a stored or freshly issued session belongs to something this
   /// app can still serve: a Vistar Pulse (DPL) role, or the Vistar
