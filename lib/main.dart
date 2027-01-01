@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'core/constants/app_constants.dart';
 import 'core/startup/start_up.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_mode_provider.dart';
@@ -69,9 +70,20 @@ class ProductionMonitoringApp extends ConsumerWidget {
         themeAnimationDuration: Duration.zero,
         routerConfig: router,
         debugShowCheckedModeBanner: false,
-        builder: (context, child) => VistarRouteLoaderOverlay(
-          child: child ?? const SizedBox.shrink(),
-        ),
+        builder: (context, child) {
+          final page = VistarRouteLoaderOverlay(
+            child: child ?? const SizedBox.shrink(),
+          );
+          // Nobody should take a test for the real thing, or the other way
+          // round.
+          return AppConstants.isProduction
+              ? page
+              : Banner(
+                  message: 'TEST',
+                  location: BannerLocation.topEnd,
+                  child: page,
+                );
+        },
       ),
     );
   }

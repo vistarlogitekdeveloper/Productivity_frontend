@@ -20,6 +20,13 @@ For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
 
+## Which server a build talks to
+
+Production, unless the build names another one:
+`flutter build web --dart-define=API_BASE_URL=https://host` (only the host; on
+Cloudflare set the build variable `API_BASE_URL`). Such a build carries a TEST
+ribbon.
+
 ## Usage analytics (event tracker)
 
 `lib/core/telemetry/telemetry.dart`, using the in-house `vistar_event_tracker`

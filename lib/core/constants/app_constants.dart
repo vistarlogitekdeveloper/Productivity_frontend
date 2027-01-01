@@ -1,11 +1,20 @@
 class AppConstants {
   static const String appName = 'Vistar Pulse';
 
+  static const String _production = 'https://api.vistarlogitek.com';
+
+  /// The server, without a path. Production, unless a build names another one:
+  /// `--dart-define=API_BASE_URL=https://host`.
+  static const String apiOrigin = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: _production,
+  );
+  static const bool isProduction = apiOrigin == _production;
+
   // Base URL for the Daily Production Loading (DPL) module — the only
   // backend this app signs in to and talks to.
-  static const String dplApiBaseUrl =
-      'https://api.vistarlogitek.com/api/v1/dpl';
-  // https://uat-api.vistarlogitek.com
+  static const String dplApiBaseUrl = '$apiOrigin/api/v1/dpl';
+
   // Shared Preferences Keys
   static const String tokenKey = 'AUTH_TOKEN';
   static const String userRoleKey = 'USER_ROLE';
