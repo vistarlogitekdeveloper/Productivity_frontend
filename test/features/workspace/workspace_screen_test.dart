@@ -7,7 +7,6 @@ import 'package:productivity_tracker/core/constants/app_constants.dart';
 import 'package:productivity_tracker/data/models/user_model.dart';
 import 'package:productivity_tracker/features/auth/auth_provider.dart';
 import 'package:productivity_tracker/features/workspace/data/vistar_app_catalog.dart';
-import 'package:productivity_tracker/features/workspace/workspace_account.dart';
 import 'package:productivity_tracker/features/workspace/workspace_screen.dart';
 
 /// Stands in for the real controller so the screen renders without
@@ -15,21 +14,9 @@ import 'package:productivity_tracker/features/workspace/workspace_screen.dart';
 class _SignedInAsPortalUser extends AuthController {
   @override
   FutureOr<UserModel?> build() => UserModel(
-    id: VistarWorkspaceAccount.userId,
-    username: VistarWorkspaceAccount.username,
-    name: VistarWorkspaceAccount.displayName,
-    role: AppConstants.roleVistarWorkspace,
-  );
-}
-
-/// A workspace user whose password the launcher cannot recover — the
-/// state after a browser refresh on a non-portal account.
-class _SignedInWithoutPassword extends AuthController {
-  @override
-  FutureOr<UserModel?> build() => UserModel(
-    id: '99',
-    username: 'someone.else@vistarlogitek.com',
-    name: 'Someone Else',
+    id: '5',
+    username: 'person@example.com',
+    name: 'Asha Example',
     role: AppConstants.roleVistarWorkspace,
   );
 }
@@ -68,7 +55,7 @@ void main() {
     await pumpLauncher(tester, const Size(1400, 3000));
 
     expect(find.textContaining('Welcome back'), findsOneWidget);
-    expect(find.text('Prashant'), findsOneWidget);
+    expect(find.text('Asha'), findsOneWidget);
     expect(find.text('Vistar Workspace'), findsWidgets);
   });
 
@@ -101,36 +88,11 @@ void main() {
     expect(find.text('VTMS'), findsNothing);
   });
 
-  testWidgets('advertises one-click sign-in for the portal account', (
-    tester,
-  ) async {
+  testWidgets('promises no sign-in in the other apps', (tester) async {
     await pumpLauncher(tester, const Size(1400, 3000));
 
-    expect(find.text('One-click sign-in on'), findsOneWidget);
-    expect(find.textContaining('signs you in there'), findsOneWidget);
-  });
-
-  testWidgets('says so plainly when the password cannot be recovered', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1400, 3000);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authControllerProvider.overrideWith(_SignedInWithoutPassword.new),
-        ],
-        child: const MaterialApp(home: WorkspaceScreen()),
-      ),
-    );
-    await tester.pump();
-
-    expect(find.text('One-click sign-in off'), findsOneWidget);
-    expect(find.textContaining('re-enable one-click sign-in'), findsOneWidget);
-    // Tiles still work — they just land on the app's own login form.
-    expect(find.text('KRA'), findsOneWidget);
+    expect(find.textContaining('One-click'), findsNothing);
+    expect(find.textContaining('sign in there with your account'), findsOneWidget);
   });
 
   testWidgets('lays out on a phone-width viewport without overflow', (

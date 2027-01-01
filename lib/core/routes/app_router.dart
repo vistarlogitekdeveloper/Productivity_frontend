@@ -147,14 +147,10 @@ GoRouter appRouter(Ref ref) {
       // replace it, the only reachable destinations are this screen and
       // logging out.
       //
-      // Scoped to DPL roles because the flag and the screen behind it both
-      // talk to the DPL backend. A stale flag left over from a previous DPL
-      // session must not strand the Workspace launcher account on a screen
-      // whose endpoint would reject it.
+      // For every role: the Workspace launcher account comes from the same
+      // server as the others.
       const changePasswordPath = '/dpl/change-password';
-      final passwordGateApplies =
-          mustChangePassword && AppConstants.isDplRole(role);
-      if (passwordGateApplies) {
+      if (mustChangePassword) {
         return state.matchedLocation == changePasswordPath
             ? null
             : changePasswordPath;

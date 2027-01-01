@@ -7,8 +7,6 @@ import '../dpl/core/dpl_api_service.dart';
 import '../dpl/core/dpl_organization_provider.dart';
 import '../dpl/core/dpl_password_gate_provider.dart';
 import '../dpl/core/dpl_permissions_provider.dart';
-import '../workspace/services/workspace_credentials.dart';
-import '../workspace/workspace_account.dart';
 import 'auth_exception.dart';
 
 part 'auth_provider.g.dart';
@@ -53,48 +51,11 @@ class AuthController extends _$AuthController {
     return null;
   }
 
-  /// Opens a local session for the Vistar Workspace portal account. No
-  /// network call is made — the launcher only renders links — but the
-  /// session is persisted under the same prefs keys as every other role
-  /// so a page refresh lands the user back on `/apps`.
-  Future<void> _signInToWorkspace(String username, String password) async {
-    state = const AsyncValue.loading();
-    try {
-      // Hold what the user typed, in memory only, so tapping a tile can
-      // sign them into that app instead of showing its login form. See
-      // [WorkspaceCredentialsStore] for why this is never persisted.
-      ref.read(workspaceCredentialsProvider.notifier).set(username, password);
-
-      final prefs = ref.read(localStorageRepositoryProvider);
-      await prefs.saveToken(VistarWorkspaceAccount.localSessionToken);
-      await prefs.saveUserSession(
-        userId: VistarWorkspaceAccount.userId,
-        username: VistarWorkspaceAccount.username,
-        name: VistarWorkspaceAccount.displayName,
-        role: AppConstants.roleVistarWorkspace,
-      );
-
-      state = AsyncValue.data(UserModel(
-        id: VistarWorkspaceAccount.userId,
-        username: VistarWorkspaceAccount.username,
-        name: VistarWorkspaceAccount.displayName,
-        role: AppConstants.roleVistarWorkspace,
-        token: VistarWorkspaceAccount.localSessionToken,
-      ));
-    } catch (e, stack) {
-      state = AsyncValue.error(e, stack);
-    }
-  }
-
   Future<void> logout() async {
     // Before the session is cleared: the sign-out belongs to this user, and
     // the next one starts a fresh anonymous identity. Not awaited.
     Telemetry.signedOut();
     state = const AsyncValue.loading();
-    // Drop the launcher's in-memory credentials first — nothing should
-    // outlive the session that could still sign the user into a
-    // sibling app.
-    ref.read(workspaceCredentialsProvider.notifier).clear();
     final prefs = ref.read(localStorageRepositoryProvider);
     await prefs.clearAll();
     // `clearAll()` already wipes prefs, but the active-org notifier
@@ -115,20 +76,13 @@ class AuthController extends _$AuthController {
   /// returns the dpl_manager role in any casing, so the existing router
   /// redirect lands the user on `/dpl/manager`.
   ///
-  /// The Vistar Workspace portal account is recognised here too — locally,
-  /// and before the network call — so the app launcher stays reachable even
-  /// when the backend is down. See [VistarWorkspaceAccount] for the trust
-  /// caveat and the path to a server-issued role.
+  /// The launcher of the Vistar apps (`/apps`) opens the same way: for an
+  /// account the server gives the role `vistar_workspace` (migration 378).
   Future<void> loginDpl(
     String email,
     String password, {
     int? organizationId,
   }) async {
-    if (VistarWorkspaceAccount.matches(email, password)) {
-      await _signInToWorkspace(email, password);
-      return;
-    }
-
     state = const AsyncValue.loading();
     try {
       final svc = ref.read(dplApiServiceProvider);

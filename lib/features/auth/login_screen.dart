@@ -10,7 +10,6 @@ import '../../core/widgets/vistar/vistar_brand.dart';
 import '../../core/widgets/vistar/vistar_buttons.dart';
 import '../dpl/core/dpl_organization_provider.dart';
 import '../dpl/models/dpl_organization.dart';
-import '../workspace/workspace_account.dart';
 import 'auth_exception.dart';
 import 'auth_provider.dart';
 
@@ -55,23 +54,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final identifier = _usernameController.text.trim();
     final password = _passwordController.text;
 
-    // The Vistar Workspace launcher account used to sign in on the classic
-    // Productivity form, which had no organization picker. It belongs to no
-    // tenant and never reaches the backend, so it skips the organization
-    // requirement; [AuthController.loginDpl] recognises it before any
-    // network call.
-    final isWorkspaceAccount =
-        VistarWorkspaceAccount.matches(identifier, password);
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
 
-    if (!isWorkspaceAccount) {
-      if (!_formKey.currentState!.validate()) {
-        return;
-      }
-
-      if (_selectedOrgId == null) {
-        setState(() => _inlineError = 'Select an organization to continue.');
-        return;
-      }
+    if (_selectedOrgId == null) {
+      setState(() => _inlineError = 'Select an organization to continue.');
+      return;
     }
 
     setState(() => _inlineError = null);

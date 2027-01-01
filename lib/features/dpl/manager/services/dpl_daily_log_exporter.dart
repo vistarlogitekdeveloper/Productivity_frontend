@@ -71,6 +71,9 @@ class DplDailyLogExporter {
         'Generated on ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}',
       ),
     ]);
+    if (report.missing case final missing?) {
+      appendStyledRow(sheet, [TextCellValue(missing.note)], style: dplBoldCellStyle);
+    }
     appendStyledRow(sheet,<CellValue?>[]);
 
     if (report.rows.isEmpty) {
@@ -254,6 +257,17 @@ class DplDailyLogExporter {
               'Generated on ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}',
               style: const pw.TextStyle(fontSize: 9),
             ),
+            if (report.missing case final missing?) ...[
+              pw.SizedBox(height: 6),
+              pw.Text(
+                missing.note,
+                style: pw.TextStyle(
+                  fontSize: 11,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.red800,
+                ),
+              ),
+            ],
             pw.SizedBox(height: 10),
             pw.Wrap(
               spacing: 18,

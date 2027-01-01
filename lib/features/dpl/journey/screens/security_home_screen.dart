@@ -11,6 +11,7 @@ import '../../../auth/auth_provider.dart';
 import '../../core/design/dpl_theme.dart';
 import '../../core/dpl_api_service.dart';
 import '../../core/widgets/dpl_app_bar.dart';
+import '../../core/widgets/dpl_stale_note.dart';
 import '../../models/dpl_dispatch_trip.dart';
 import '../providers/journey_session_state.dart';
 import 'security_scanner_screen.dart';
@@ -41,6 +42,12 @@ class SecurityHomeScreen extends ConsumerStatefulWidget {
 class _SecurityHomeScreenState extends ConsumerState<SecurityHomeScreen> {
   Future<List<DplTrip>>? _pendingFuture;
 
+  /// The last list the server gave, and when. It stays on the screen when a
+  /// refresh fails ([_stale]), unless the server refused.
+  List<DplTrip>? _pending;
+  DateTime? _loadedAt;
+  bool _stale = false;
+
   @override
   void initState() {
     super.initState();
@@ -49,13 +56,20 @@ class _SecurityHomeScreenState extends ConsumerState<SecurityHomeScreen> {
 
   Future<List<DplTrip>> _loadPending() async {
     final res = await ref.read(dplApiServiceProvider).getSecurityPendingGateOut();
-    if (res.isError) throw Exception(res.error ?? 'Failed to load pending trips');
-    return res.data ?? const <DplTrip>[];
+    if (res.isError) {
+      if (res.isRefusal) _pending = null;
+      _stale = _pending != null;
+      if (_stale) return _pending!;
+      throw Exception(res.error ?? 'Failed to load pending trips');
+    }
+    _loadedAt = DateTime.now();
+    _stale = false;
+    return _pending = res.data ?? const <DplTrip>[];
   }
 
   Future<void> _refresh() async {
     final fresh = _loadPending();
-    setState(() => _pendingFuture = fresh);
+    setState(() { _pendingFuture = fresh; });
     await fresh;
   }
 
@@ -108,7 +122,7 @@ class _SecurityHomeScreenState extends ConsumerState<SecurityHomeScreen> {
       future: _pendingFuture,
       builder: (context, snap) {
         final trips = snap.data ?? const <DplTrip>[];
-        final loading = snap.connectionState == ConnectionState.waiting;
+        final loading = snap.connectionState == ConnectionState.waiting && !snap.hasData;
         return Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -134,7 +148,7 @@ class _SecurityHomeScreenState extends ConsumerState<SecurityHomeScreen> {
                       ),
                     ),
                   ),
-                  if (!loading)
+                  if (!loading && !snap.hasError)
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 3),
@@ -154,6 +168,7 @@ class _SecurityHomeScreenState extends ConsumerState<SecurityHomeScreen> {
                 ],
               ),
               const SizedBox(height: 8),
+              if (_stale && _loadedAt != null) DplStaleNote(since: _loadedAt!),
               if (loading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 12),

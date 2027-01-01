@@ -55,6 +55,7 @@ class DplPaths {
   // Manager — plans
   static const String plansUploadExcel = '/manager/plans/upload-excel';
   static const String plans = '/manager/plans';
+  static const String plansWithItems = '/manager/plans-with-items';
   static String planById(int id) => '/manager/plans/$id';
   static String planLock(int id) => '/manager/plans/$id/lock';
   static String planChangeStatus(int id) => '/manager/plans/$id/change-status';

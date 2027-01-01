@@ -45,8 +45,8 @@ fixing whichever plan we follow.
 This is the important one. **There is no screen anywhere in the app to add,
 edit, disable or delete a user.** The only way a DPL user comes into existence
 is by an engineer running `scripts/dpl-seed-users.js` on the server. That script
-creates exactly the 9 accounts above, all with the same password
-`ChangeMe@123`.
+creates exactly the 9 accounts above, all with the same password,
+which is written in that script.
 
 Permissions are also **written into the code**, not stored anywhere. For
 example `app_router.dart` decides what you can see with hard-coded `if` checks
@@ -200,7 +200,7 @@ in the router. That is exactly the mistake Step 1 fixes.
   way back in.
 - Seeding creates exactly one admin. Its password must be changed on first
   login (that is what `must_change_password` is for). The existing 9 accounts
-  sharing `ChangeMe@123` should be force-reset in the same release.
+  sharing it should be force-reset in the same release.
 - Permission changes are cached; the cache is cleared on save, so a change
   applies within seconds, not on restart.
 
