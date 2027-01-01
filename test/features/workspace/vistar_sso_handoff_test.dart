@@ -1,21 +1,17 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:productivity_tracker/features/workspace/data/vistar_app_catalog.dart';
 import 'package:productivity_tracker/features/workspace/models/vistar_app.dart';
 import 'package:productivity_tracker/features/workspace/services/vistar_sso_handoff.dart';
-import 'package:productivity_tracker/features/workspace/services/workspace_credentials.dart';
-import 'package:productivity_tracker/features/workspace/workspace_account.dart';
 
 void main() {
   const handoff = VistarSsoHandoff();
   const identity = VistarSsoIdentity(
-    email: 'prashant.tamhankar@vistarlogitek.com',
-    name: 'Prashant Tamhankar',
+    email: 'person@example.com',
+    name: 'Made-up Person',
     role: 'VISTAR_WORKSPACE',
-    password: 's3cret-pass',
   );
 
   /// Pulls the envelope from wherever the transport put it — query, or the
@@ -72,37 +68,13 @@ void main() {
       expect(envelope['iat'], now.millisecondsSinceEpoch ~/ 1000);
     });
 
-    test('forwards the password so the target can log the user in', () {
-      final envelope = decodeEnvelope(handoff.buildUrl(app, identity));
-      expect(envelope['pwd'], 's3cret-pass');
-    });
-
-    test('omits pwd entirely when the launcher no longer holds it', () {
-      const noPassword = VistarSsoIdentity(
-        email: 'someone@vistarlogitek.com',
-        name: 'Someone',
-        role: 'VISTAR_WORKSPACE',
-      );
-      final envelope = decodeEnvelope(handoff.buildUrl(app, noPassword));
-      // Absent, not null — a receiver must distinguish "no auto-login
-      // available" from "auto-login failed".
-      expect(envelope.containsKey('pwd'), isFalse);
-      expect(noPassword.canAutoLogin, isFalse);
-    });
-
-    test('never leaks the password through toString', () {
-      expect(identity.toString(), isNot(contains('s3cret-pass')));
+    test('never carries a password: an address ends up in logs', () {
+      final uri = handoff.buildUrl(app, identity);
+      expect(uri.queryParameters.keys, {'vsso', 'email', 'src'});
       expect(
-        const WorkspaceCredentials(
-          username: 'u',
-          password: 's3cret-pass',
-        ).toString(),
-        isNot(contains('s3cret-pass')),
+        decodeEnvelope(uri).keys,
+        {'v', 'src', 'app', 'sub', 'name', 'role', 'iat', 'exp'},
       );
-    });
-
-    test('TTL stays short — the envelope carries a password in a URL', () {
-      expect(VistarSsoHandoff.ttlSeconds, lessThanOrEqualTo(60));
     });
 
     test('fragment transport keeps the envelope off the wire', () {
@@ -126,10 +98,9 @@ void main() {
       expect(uri.query, isEmpty);
       expect(onTheWire, isNot(contains('vsso')));
       expect(onTheWire, isNot(contains('email')));
-      expect(onTheWire, isNot(contains('s3cret-pass')));
       // ...and the receiver can still find it in the hash route.
       expect(uri.fragment, startsWith('/login?'));
-      expect(decodeEnvelope(uri)['pwd'], 's3cret-pass');
+      expect(decodeEnvelope(uri)['sub'], identity.email);
     });
 
     test('adds the flat email + src hints for simple targets', () {
@@ -195,95 +166,6 @@ void main() {
       expect(pulse.matches('productivity-frontend'), isTrue);
       expect(pulse.matches('sangopan'), isFalse);
       expect(pulse.matches('   '), isTrue);
-    });
-  });
-
-  group('WorkspaceCredentialsStore', () {
-    ProviderContainer container() {
-      final c = ProviderContainer();
-      addTearDown(c.dispose);
-      return c;
-    }
-
-    test('starts empty — nothing is held before a login', () {
-      expect(container().read(workspaceCredentialsProvider), isNull);
-    });
-
-    test('holds what was typed, and drops it on clear', () {
-      final c = container();
-      final store = c.read(workspaceCredentialsProvider.notifier);
-
-      store.set('user@vistarlogitek.com', 'typed-pass');
-      final held = c.read(workspaceCredentialsProvider);
-      expect(held?.username, 'user@vistarlogitek.com');
-      expect(held?.password, 'typed-pass');
-      expect(held?.isUsable, isTrue);
-
-      store.clear();
-      expect(c.read(workspaceCredentialsProvider), isNull);
-    });
-
-    test('recovers the portal password after a refresh wiped memory', () {
-      final c = container();
-      final store = c.read(workspaceCredentialsProvider.notifier);
-
-      expect(store.restoreIfKnown(VistarWorkspaceAccount.username), isTrue);
-      expect(
-        c.read(workspaceCredentialsProvider)?.password,
-        VistarWorkspaceAccount.knownPassword,
-      );
-    });
-
-    test('recovery is case-insensitive on the username', () {
-      final c = container();
-      expect(
-        c
-            .read(workspaceCredentialsProvider.notifier)
-            .restoreIfKnown('  Prashant.Tamhankar@VistarLogitek.com '),
-        isTrue,
-      );
-    });
-
-    test('refuses to invent a password for any other account', () {
-      final c = container();
-      final store = c.read(workspaceCredentialsProvider.notifier);
-
-      expect(store.restoreIfKnown('someone.else@vistarlogitek.com'), isFalse);
-      expect(c.read(workspaceCredentialsProvider), isNull);
-    });
-  });
-
-  group('VistarWorkspaceAccount', () {
-    test('accepts the portal credentials, case-insensitive on username', () {
-      expect(
-        VistarWorkspaceAccount.matches(
-          '  Prashant.Tamhankar@VistarLogitek.com ',
-          '12345678',
-        ),
-        isTrue,
-      );
-    });
-
-    test('is shaped like an email, as the login form expects', () {
-      // The login form's field is an email field. The portal account skips
-      // its validators, but the username must still look like what a person
-      // would type there.
-      expect(
-        RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-            .hasMatch(VistarWorkspaceAccount.username),
-        isTrue,
-      );
-    });
-
-    test('rejects a wrong password or a different user', () {
-      expect(
-        VistarWorkspaceAccount.matches(VistarWorkspaceAccount.username, '1234'),
-        isFalse,
-      );
-      expect(
-        VistarWorkspaceAccount.matches('someone@vistarlogitek.com', '12345678'),
-        isFalse,
-      );
     });
   });
 }

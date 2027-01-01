@@ -11,16 +11,13 @@ import 'data/vistar_app_catalog.dart';
 import 'design/workspace_theme.dart';
 import 'models/vistar_app.dart';
 import 'services/vistar_sso_handoff.dart';
-import 'services/workspace_credentials.dart';
 import 'widgets/vistar_swoosh.dart';
-import 'workspace_account.dart';
 
 /// Vistar Workspace — the app launcher.
 ///
 /// One page listing every app in the Vistar family. Tapping a tile opens
-/// that app in a new tab with an SSO hand-off appended (see
-/// [VistarSsoHandoff]) so the user lands inside instead of on another
-/// login form.
+/// that app in a new tab, where the user signs in with their account there.
+/// The link says who is coming (see [VistarSsoHandoff]), never a password.
 ///
 /// Everything on this page is derived from [vistarAppCatalogProvider]:
 /// the grid, the category chips, the counts and the search index. Adding
@@ -55,21 +52,10 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
     final user = ref.read(authControllerProvider).value;
     final email = user?.username ?? '';
 
-    // A browser refresh keeps the session (prefs) but drops the password
-    // (memory only). Recover it for the locally-known portal account so
-    // one-click sign-in survives F5 — which is the whole point.
-    var credentials = ref.read(workspaceCredentialsProvider);
-    if (credentials == null && email.isNotEmpty) {
-      if (ref.read(workspaceCredentialsProvider.notifier).restoreIfKnown(email)) {
-        credentials = ref.read(workspaceCredentialsProvider);
-      }
-    }
-
     final identity = VistarSsoIdentity(
       email: email,
       name: (user?.name.isNotEmpty ?? false) ? user!.name : email,
       role: user?.role ?? '',
-      password: credentials?.password,
     );
 
     setState(() => _launching = app);
@@ -125,8 +111,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
       return;
     }
 
-    // Hold the overlay briefly so the hand-off reads as a deliberate
-    // sign-in rather than a tile that flickered.
+    // Hold the overlay briefly so the tile does not just flicker.
     await Future<void>.delayed(const Duration(milliseconds: 900));
     if (!mounted) return;
     setState(() => _launching = null);
@@ -189,16 +174,6 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
     final categories = ref.watch(vistarAppCategoriesProvider);
     final user = ref.watch(authControllerProvider).value;
 
-    // Whether tapping a tile can sign the user in rather than just land
-    // them on a login form. True when the password is still in memory, or
-    // when it is the portal account whose password `_open` can recover.
-    // Kept as a pure read — recovery itself happens on tap, never during
-    // a build.
-    final signedInAs = (user?.username ?? '').trim().toLowerCase();
-    final canAutoLogin =
-        ref.watch(workspaceCredentialsProvider)?.isUsable == true ||
-        signedInAs == VistarWorkspaceAccount.username;
-
     final visible = apps
         .where(
           (app) =>
@@ -250,7 +225,6 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
                               appCount: apps.length,
                               suiteCount: categories.length,
                               isWide: isWide,
-                              canAutoLogin: canAutoLogin,
                             ),
                           ),
                         ),
@@ -553,14 +527,12 @@ class _Hero extends StatelessWidget {
   final int appCount;
   final int suiteCount;
   final bool isWide;
-  final bool canAutoLogin;
 
   const _Hero({
     required this.firstName,
     required this.appCount,
     required this.suiteCount,
     required this.isWide,
-    required this.canAutoLogin,
   });
 
   @override
@@ -580,11 +552,8 @@ class _Hero extends StatelessWidget {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: Text(
-            canAutoLogin
-                ? 'You signed in once. Pick an app and we sign you in there '
-                      'with the same credentials — straight to its home page.'
-                : 'Pick an app to open it. Sign in again on this workspace to '
-                      're-enable one-click sign-in across apps.',
+            'Pick an app to open it, and sign in there with your account for '
+            'that app.',
             style: VistarType.body(size: isWide ? 15.5 : 14.5),
           ),
         ),
@@ -600,15 +569,6 @@ class _Hero extends StatelessWidget {
             _StatPill(
               icon: Icons.category_outlined,
               label: '$suiteCount suites',
-            ),
-            _StatPill(
-              icon: canAutoLogin
-                  ? Icons.bolt_rounded
-                  : Icons.lock_open_outlined,
-              label: canAutoLogin
-                  ? 'One-click sign-in on'
-                  : 'One-click sign-in off',
-              highlight: canAutoLogin,
             ),
           ],
         ),
@@ -653,12 +613,10 @@ class _RibbonHeadline extends StatelessWidget {
 class _StatPill extends StatelessWidget {
   final IconData icon;
   final String label;
-  final bool highlight;
 
   const _StatPill({
     required this.icon,
     required this.label,
-    this.highlight = false,
   });
 
   @override
@@ -666,15 +624,9 @@ class _StatPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
       decoration: BoxDecoration(
-        color: highlight
-            ? VistarPalette.pink.withValues(alpha: 0.14)
-            : VistarPalette.surface2,
+        color: VistarPalette.surface2,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: highlight
-              ? VistarPalette.pink.withValues(alpha: 0.35)
-              : VistarPalette.line,
-        ),
+        border: Border.all(color: VistarPalette.line),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -682,7 +634,7 @@ class _StatPill extends StatelessWidget {
           Icon(
             icon,
             size: 15,
-            color: highlight ? VistarPalette.pink : VistarPalette.txt3,
+            color: VistarPalette.txt3,
           ),
           const SizedBox(width: 7),
           Text(
@@ -690,7 +642,7 @@ class _StatPill extends StatelessWidget {
             style: VistarType.body(
               size: 12.5,
               weight: FontWeight.w700,
-              color: highlight ? VistarPalette.txt : VistarPalette.txt2,
+              color: VistarPalette.txt2,
             ),
           ),
         ],
@@ -1144,9 +1096,7 @@ class _FooterNote extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: Text(
-            'Apps open in a new tab with a 60-second Vistar hand-off that signs '
-            'you in there. Your password is held in memory only for this tab '
-            'and cleared when you sign out.',
+            'Apps open in a new tab. Your password is never passed on to them.',
             style: VistarType.body(size: 12.5, color: VistarPalette.txt3),
           ),
         ),
@@ -1178,7 +1128,7 @@ class _HandoffOverlay extends StatelessWidget {
                 Text('Opening $appName', style: VistarType.display(size: 20)),
                 const SizedBox(height: 8),
                 Text(
-                  'Handing your Vistar session across…',
+                  'In a new tab',
                   style: VistarType.body(size: 13.5),
                 ),
               ],

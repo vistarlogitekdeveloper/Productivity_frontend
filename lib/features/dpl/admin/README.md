@@ -150,7 +150,7 @@ and is inert on every deploy after that.
 | `DPL_ADMIN_ORG_CODE` | `SANAND_JIT` | falls back to the first active org |
 
 **There is no default password on purpose.** An earlier draft fell back to the
-same `ChangeMe@123` that appears in `scripts/dpl-seed-users.js`, which on an
+same password that appears in `scripts/dpl-seed-users.js`, which on an
 internet-reachable host turns first boot into a published administrator
 credential — and `dpl_admin` holds every permission there is. When
 `DPL_ADMIN_PASSWORD` is unset, one is generated and printed **once**:

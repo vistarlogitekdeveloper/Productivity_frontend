@@ -181,8 +181,8 @@ class AppConstants {
       isDplDriverRole(role);
 
   /// Whether a stored or freshly issued session belongs to something this
-  /// app can still serve: a Vistar Pulse (DPL) role, or the local Vistar
-  /// Workspace launcher account.
+  /// app can still serve: a Vistar Pulse (DPL) role, or the Vistar
+  /// Workspace launcher.
   ///
   /// Anything else is a leftover from the retired classic Productivity
   /// module (`ADMIN`, `SUPERVISOR`, `BRIN`, `OPERATOR`), whose backend now
