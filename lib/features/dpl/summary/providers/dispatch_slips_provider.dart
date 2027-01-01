@@ -163,8 +163,8 @@ class DplStatusSlipQty {
 
   bool get hasAny => count > 0;
 
-  DplStatusSlipQty add(int slipQty) =>
-      DplStatusSlipQty(count: count + 1, qty: qty + slipQty);
+  DplStatusSlipQty add(int slips, int slipQty) =>
+      DplStatusSlipQty(count: count + slips, qty: qty + slipQty);
 }
 
 /// Per-bucket pipeline snapshot — for each `(machine, part)` bucket,
@@ -201,11 +201,11 @@ class DplBucketSlipCounts {
   bool get hasOpen =>
       pendingQa.hasAny || pendingDeo.hasAny || pendingPdi.hasAny;
 
-  DplBucketSlipCounts _bumpFor(String status, int slipQty) {
+  DplBucketSlipCounts _bumpFor(String status, int slips, int slipQty) {
     switch (status) {
       case DplDispatchSlipStatus.pendingQa:
         return DplBucketSlipCounts(
-          pendingQa: pendingQa.add(slipQty),
+          pendingQa: pendingQa.add(slips, slipQty),
           pendingDeo: pendingDeo,
           pendingPdi: pendingPdi,
           approved: approved,
@@ -215,7 +215,7 @@ class DplBucketSlipCounts {
       case DplDispatchSlipStatus.pendingDeo:
         return DplBucketSlipCounts(
           pendingQa: pendingQa,
-          pendingDeo: pendingDeo.add(slipQty),
+          pendingDeo: pendingDeo.add(slips, slipQty),
           pendingPdi: pendingPdi,
           approved: approved,
           dispatched: dispatched,
@@ -225,7 +225,7 @@ class DplBucketSlipCounts {
         return DplBucketSlipCounts(
           pendingQa: pendingQa,
           pendingDeo: pendingDeo,
-          pendingPdi: pendingPdi.add(slipQty),
+          pendingPdi: pendingPdi.add(slips, slipQty),
           approved: approved,
           dispatched: dispatched,
           rejected: rejected,
@@ -235,7 +235,7 @@ class DplBucketSlipCounts {
           pendingQa: pendingQa,
           pendingDeo: pendingDeo,
           pendingPdi: pendingPdi,
-          approved: approved.add(slipQty),
+          approved: approved.add(slips, slipQty),
           dispatched: dispatched,
           rejected: rejected,
         );
@@ -245,7 +245,7 @@ class DplBucketSlipCounts {
           pendingDeo: pendingDeo,
           pendingPdi: pendingPdi,
           approved: approved,
-          dispatched: dispatched.add(slipQty),
+          dispatched: dispatched.add(slips, slipQty),
           rejected: rejected,
         );
       case DplDispatchSlipStatus.rejected:
@@ -255,7 +255,7 @@ class DplBucketSlipCounts {
           pendingPdi: pendingPdi,
           approved: approved,
           dispatched: dispatched,
-          rejected: rejected.add(slipQty),
+          rejected: rejected.add(slips, slipQty),
         );
       default:
         return this;
@@ -265,26 +265,17 @@ class DplBucketSlipCounts {
 
 String dplBucketKey(int machineId, int partId) => '$machineId|$partId';
 
-/// Aggregates the visible page of the user's slips into a `(machine,
-/// part) → counts` map. Used by the Dispatch role on the Production
-/// Summary cards.
-///
-/// We pull a single page with a generous limit (200) and accept that
-/// long-tailed accounts may not see every historical slip on the chip
-/// strip — the data is illustrative, not authoritative. The full picture
-/// always lives on the Slips tab.
+/// The `(machine, part) → counts` map behind the chips on the Production
+/// Summary cards: every slip the user may see, counted by the server, so a
+/// chip and the Slips tab it opens agree.
 final dplBucketSlipCountsProvider = FutureProvider.autoDispose<
     Map<String, DplBucketSlipCounts>>((ref) async {
-  final res =
-      await ref.watch(dplApiServiceProvider).listDispatchSlips(limit: 200);
-  if (res.isError || res.data == null) {
-    return const <String, DplBucketSlipCounts>{};
-  }
+  final res = await ref.watch(dplApiServiceProvider).slipBucketCounts();
   final out = <String, DplBucketSlipCounts>{};
-  for (final s in res.data!.items) {
-    final key = dplBucketKey(s.machineId, s.partId);
+  for (final r in res.data ?? const <DplSlipBucketCount>[]) {
+    final key = dplBucketKey(r.machineId, r.partId);
     final cur = out[key] ?? const DplBucketSlipCounts();
-    out[key] = cur._bumpFor(s.status, s.qty);
+    out[key] = cur._bumpFor(r.status, r.count, r.qty);
   }
   return out;
 });
