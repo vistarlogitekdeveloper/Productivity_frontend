@@ -6,11 +6,18 @@
 set -euo pipefail
 
 FLUTTER_DIR="${FLUTTER_DIR:-$HOME/flutter}"
-FLUTTER_CHANNEL="${FLUTTER_CHANNEL:-stable}"
+# Pinned Flutter release (a git tag of flutter/flutter). Keep it in step with
+# the SDK the team builds with locally: pubspec.lock and the committed
+# Riverpod *.g.dart files were made with it. Building on whatever "stable" is
+# today re-resolves packages; Flutter 3.50.1 pulled in riverpod 3.4, whose
+# changed runBuild() broke the generated code (Dec 2026 deploy failure).
+# Override with the FLUTTER_VERSION build variable; raise it deliberately,
+# together with `flutter pub upgrade` and `dart run build_runner build`.
+FLUTTER_VERSION="${FLUTTER_VERSION:-3.41.4}"
 
 if [ ! -d "$FLUTTER_DIR" ]; then
-  echo ">>> Cloning Flutter SDK ($FLUTTER_CHANNEL) into $FLUTTER_DIR"
-  git clone --depth 1 -b "$FLUTTER_CHANNEL" \
+  echo ">>> Cloning Flutter SDK $FLUTTER_VERSION into $FLUTTER_DIR"
+  git clone --depth 1 -b "$FLUTTER_VERSION" \
     https://github.com/flutter/flutter.git "$FLUTTER_DIR"
 fi
 
