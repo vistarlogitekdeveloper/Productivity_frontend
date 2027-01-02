@@ -45,11 +45,10 @@ Play takes an **app bundle**, not an APK:
 2. Build:
 
    ```
-   flutter build appbundle --release
+   flutter build appbundle --release --dart-define=API_BASE_URL=https://api.vistarlogitek.com
    ```
 
-   The production API (`https://api.vistarlogitek.com/api/v1/dpl`) is the
-   constant in `lib/core/constants/app_constants.dart`; nothing to pass. Add
+   Without an address the build stops; the app adds `/api/v1/dpl` itself. Add
    `--dart-define=ET_APP_ID=... --dart-define=ET_WRITE_KEY=...` only if usage
    analytics should be on (then update the privacy policy and Data safety).
 3. The build prints which key it used; it must say the release key (Play
@@ -70,7 +69,7 @@ first release on Android 14+.
 
 ## Hand-built APKs
 
-`flutter build apk --release` signs with the same key. Apps installed from Play
+`flutter build apk --release --dart-define=API_BASE_URL=https://api.vistarlogitek.com` signs with the same key. Apps installed from Play
 are signed by Google's key, so a hand-built APK can't install over a Play
 install (or the other way round): once the app is on Play, install it from
 Play only. Phones with an older debug-signed `com.example.productivity_tracker`
